@@ -3,7 +3,7 @@ AntiFeatures:
   TetheredNet:
     en-US: Synchronization requires an account on the Proton service.
 Categories:
-  - Internet
+  - Contact
 License: GPL-3.0-or-later
 AuthorName: Patmanak
 SourceCode: https://github.com/patmanak/contako
@@ -53,31 +53,34 @@ Builds:
     # Include this rationale in the fdroiddata MR for maintainer review.
     scanignore:
       - app/settings.gradle.kts
-    build: |-
-      set -euo pipefail
-      app_dir="$PWD"
-      export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
-      export ANDROID_HOME="$$SDK$$"
-      export ANDROID_NDK_HOME="$$NDK$$"
-      test -x "$JAVA_HOME/bin/javac" || { echo JAVA_21_REQUIRED >&2; exit 1; }
-      grep -Eq 'Pkg.Revision[[:space:]]*=[[:space:]]*27\.2\.12479018([[:space:]]|$)' "$ANDROID_NDK_HOME/source.properties"
-      command -v go >/dev/null || { echo GO_BOOTSTRAP_REQUIRED >&2; exit 1; }
-      bootstrap_version="$(go env GOVERSION)"
-      python3 - "$bootstrap_version" <<'PY'
-      import re, sys
-      match = re.fullmatch(r'go(\d+)\.(\d+)(?:\.(\d+))?', sys.argv[1])
-      if not match or tuple(int(x or 0) for x in match.groups()) < (1, 24, 6):
-          sys.exit('GO_BOOTSTRAP_1_24_6_REQUIRED')
-      PY
-      export GOROOT_BOOTSTRAP="$(go env GOROOT)"
-      export GOTOOLCHAIN=local
-      export GOMAXPROCS=2
-      (cd "$$go$$/src" && ./make.bash)
-      export GOROOT="$$go$$"
-      export PATH="$GOROOT/bin:$JAVA_HOME/bin:$PATH"
-      test "$(go env GOVERSION)" = go1.27.1
-      bash native/golib/build.sh --go-home "$GOROOT" --android-sdk "$ANDROID_HOME" \
-        --android-ndk "$ANDROID_NDK_HOME" --java-home "$JAVA_HOME" \
+    build:
+      - set -euo pipefail
+      - app_dir="$PWD"
+      - export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
+      - export ANDROID_HOME="$$SDK$$"
+      - export ANDROID_NDK_HOME="$$NDK$$"
+      - test -x "$JAVA_HOME/bin/javac"
+      - grep -Eq 'Pkg.Revision[[:space:]]*=[[:space:]]*27\.2\.12479018([[:space:]]|$)' "$ANDROID_NDK_HOME/source.properties"
+      - command -v go >/dev/null
+      - bootstrap_version="$(go env GOVERSION)"
+      - |-
+        python3 -c '
+        import re, sys
+        match = re.fullmatch(r"go(\d+)\.(\d+)(?:\.(\d+))?", sys.argv[1])
+        if not match or tuple(int(x or 0) for x in match.groups()) < (1, 24, 6):
+            sys.exit("GO_BOOTSTRAP_1_24_6_REQUIRED")
+        ' "$bootstrap_version"
+      - export GOROOT_BOOTSTRAP="$(go env GOROOT)"
+      - export GOTOOLCHAIN=local
+      - export GOMAXPROCS=2
+      - cd "$$go$$/src"
+      - ./make.bash
+      - cd "$app_dir"
+      - export GOROOT="$$go$$"
+      - export PATH="$GOROOT/bin:$JAVA_HOME/bin:$PATH"
+      - test "$(go env GOVERSION)" = go1.27.1
+      - bash native/golib/build.sh --go-home "$GOROOT" --android-sdk "$ANDROID_HOME"
+        --android-ndk "$ANDROID_NDK_HOME" --java-home "$JAVA_HOME"
         --work "$app_dir/native/build/fdroid-work" --repository "$app_dir/native/build/maven"
     ndk: 27.2.12479018
     gradleprops:
