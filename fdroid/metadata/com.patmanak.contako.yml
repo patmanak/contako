@@ -37,7 +37,7 @@ Builds:
     sudo:
       - apt-get update
       - apt-get install -y -t trixie-backports golang-go
-      - apt-get install -y openjdk-21-jdk-headless python3 gcc libc6-dev
+      - apt-get install -y gcc libc6-dev
     gradle:
       - yes
     srclibs:
@@ -46,30 +46,14 @@ Builds:
     prebuild:
       - sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
       - sed -i 's/\r$//' gradlew
-      - test "$(tr -d '\r' < settings.gradle.kts | sha256sum | cut -d' ' -f1)" = 2384bbd68999d1f9ef24b89262b613a843c274fa4ef1816a660b89f384ca8b1d
-    # The scanner flags this source-built, group-exclusive local Maven directory
-    # as unknown. Pin the exact reviewed settings above; no remote custom repo,
-    # dependency declarations, bundled binary or source directory is exempted.
-    # Include this rationale in the fdroiddata MR for maintainer review.
-    scanignore:
-      - app/settings.gradle.kts
+      - sed -i -e 's/maven {/flatDir {/' -e 's#url = uri("native/build/maven")#dirs("native/build/maven/com/patmanak/contako/crypto/android-golib/2.10.0-2-go1.27.1-16k-linux2")#' settings.gradle.kts
+      - sed -i -e '/^configurations.configureEach {/a\    exclude(group = "me.proton.crypto", module = "android-golib")' -e 's#implementation(libs.proton.golib)$#implementation("com.patmanak.contako.crypto:android-golib:$sourceBuiltGolibVersion@aar")#' build.gradle.kts
     build:
       - set -euo pipefail
       - app_dir="$PWD"
       - export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
       - export ANDROID_HOME="$$SDK$$"
       - export ANDROID_NDK_HOME="$$NDK$$"
-      - test -x "$JAVA_HOME/bin/javac"
-      - grep -Eq 'Pkg.Revision[[:space:]]*=[[:space:]]*27\.2\.12479018([[:space:]]|$)' "$ANDROID_NDK_HOME/source.properties"
-      - command -v go >/dev/null
-      - bootstrap_version="$(go env GOVERSION)"
-      - |-
-        python3 -c '
-        import re, sys
-        match = re.fullmatch(r"go(\d+)\.(\d+)(?:\.(\d+))?", sys.argv[1])
-        if not match or tuple(int(x or 0) for x in match.groups()) < (1, 24, 6):
-            sys.exit("GO_BOOTSTRAP_1_24_6_REQUIRED")
-        ' "$bootstrap_version"
       - export GOROOT_BOOTSTRAP="$(go env GOROOT)"
       - export GOTOOLCHAIN=local
       - export GOMAXPROCS=2
@@ -78,7 +62,6 @@ Builds:
       - cd "$app_dir"
       - export GOROOT="$$go$$"
       - export PATH="$GOROOT/bin:$JAVA_HOME/bin:$PATH"
-      - test "$(go env GOVERSION)" = go1.27.1
       - bash native/golib/build.sh --go-home "$GOROOT" --android-sdk "$ANDROID_HOME"
         --android-ndk "$ANDROID_NDK_HOME" --java-home "$JAVA_HOME"
         --work "$app_dir/native/build/fdroid-work" --repository "$app_dir/native/build/maven"

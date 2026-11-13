@@ -2,11 +2,11 @@
 
 Contako is not yet included in F-Droid. The
 [inclusion request](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/56879)
-is under review. Its [submission pipeline](https://gitlab.com/Patmanak/fdroiddata/-/pipelines/3055487217)
+is under review. Its [submission pipeline](https://gitlab.com/Patmanak/fdroiddata/-/pipelines/3066368329)
 passed the complete source build, published APK comparison and APK scan.
 Independent local Linux builds also reproduce the developer-signed APK.
 The [tracked candidate](../fdroid/metadata/com.patmanak.contako.yml) remains
-disabled pending maintainer review, including the narrow source-scan exception.
+disabled pending maintainer review.
 
 The native release reference is Linux. Its AAR and canonical LF POM are verified
 across clean builds with distinct source, cache and NDK directories, with exact
@@ -47,26 +47,29 @@ fdroid build --server --verbose com.patmanak.contako:32
 
 Metadata checks do not qualify a native build. Keep the tracked candidate disabled
 until qualification and maintainer review are complete. Review source-scanner
-findings individually; do not add blanket `scanignore` exclusions. The draft
-exempts only `app/settings.gradle.kts`: the scanner reports its group-exclusive
-local Maven directory, populated from Proton source during `build`, as unknown.
-An exact canonical SHA-256 check in `prebuild` prevents that exception from
-silently covering changed repository declarations. Dependency declarations and
-all binaries remain scanned. Include this rationale in the submission for
-maintainer review, as required by the
-[scanignore guidance](https://f-droid.org/docs/Build_Metadata_Reference/#scanignore).
+findings individually. The recipe uses no source-scan exclusions. Its `prebuild`
+patch replaces the source-built crypto Maven repository with an explicit local
+`flatDir` repository for the generated AAR, retaining the exclusive crypto group.
+It selects that AAR directly and excludes the transitive upstream binary; the
+source-built POM has no transitive dependencies. All Gradle declarations remain
+visible to source scanning, and the AAR is still compiled from the locked Proton
+sources during `build`. The existing Gradle verification task MUST continue to
+check the AAR, POM and native source descriptors before application assembly.
 
 The recipe builds pinned Go 1.27.1 from F-Droid's
 [Go srclib](https://gitlab.com/fdroid/fdroiddata/-/blob/master/srclibs/go.yml),
 then builds the locked Proton cryptography modules using NDK r27c, SDK 36 and
-JDK 21. The official build image configures `trixie-backports`; the recipe
+JDK 21. The official build image supplies JDK 21 and Python 3; the recipe installs
+the C compiler and libc headers. The image configures `trixie-backports`; the recipe
 selects its `golang-go` bootstrap package with `apt-get -t trixie-backports`
 so its Go dependencies also come from backports; selecting only the package
 with a `/trixie-backports` suffix can leave incompatible stable dependencies.
 The stable bootstrap package is too old. Bootstrap Go MUST be at least 1.24.6,
-and the final source-built toolchain MUST be exactly 1.27.1; both checks remain
-mandatory. When changing build images, verify their repository provisioning
-rather than assuming the unqualified distro package is sufficient. The native
+as enforced by Go's own bootstrap build. The native builder verifies that the
+final source-built toolchain is exactly 1.27.1, JDK is 21 and NDK is r27c; the
+recipe does not duplicate these checks. When changing build images, verify their
+repository provisioning rather than assuming the unqualified distro package is
+sufficient. The native
 compilation runs in `build`, after source scanning, rather than `prebuild`.
 After bootstrapping Go, the recipe invokes the versioned
 [native builder](../app/native/golib/README.md) from the selected source commit.
@@ -131,8 +134,9 @@ The helper pins the expected signer and rejects identical inputs, signed rebuild
 and comparison-environment overrides. A pass proves comparison of those APKs;
 the operator MUST separately retain the reviewed source commit, clean Linux build
 environment and build logs. Comparing two artifacts from the same build does not
-prove independent reconstruction. Final comparisons MUST use clean Git checkouts
-at the selected commit. Gradle can embed revision metadata in
+prove independent reconstruction. Final comparisons MUST start from clean Git
+checkouts at the selected commit and retain the exact recipe patches applied
+before compilation. Gradle can embed revision metadata in
 `META-INF/version-control-info.textproto`; archive-only comparisons do not test
 that behavior. Preserve the actual metadata rather than discarding it during
 comparison. Native identity and APK byte equality are
@@ -158,8 +162,8 @@ not publish anything.
 In the fdroiddata submission, pin `commit` to the full reviewed release commit,
 and use the tagged upstream Fastlane text and images rather than copying them
 into the recipe. Normalize the YAML with `fdroid rewritemeta`, check it with
-`fdroid lint` and retain LF line endings. Toolchain srclibs, the source-scan
-exception and the initial update policy MUST be explained to reviewers.
+`fdroid lint` and retain LF line endings. Toolchain srclibs, the local AAR
+packaging patches and the initial update policy MUST be explained to reviewers.
 
 If GitLab blocks a contributor's pipeline for account verification before any
 job starts, follow the official
