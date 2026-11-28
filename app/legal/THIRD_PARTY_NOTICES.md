@@ -120,6 +120,7 @@ Manifest: `runtime-artifact-licenses.json`
 - `com.google.dagger:hilt-android:2.58` / `hilt-android-2.58.aar` / Apache-2.0
 - `com.google.dagger:hilt-core:2.58` / `hilt-core-2.58.jar` / Apache-2.0
 - `com.google.guava:listenablefuture:1.0` / `listenablefuture-1.0.jar` / Apache-2.0
+- `com.google.zxing:core:3.5.4` / `core-3.5.4.jar` / Apache-2.0
 - `com.googlecode.ez-vcard:ez-vcard:0.11.3` / `ez-vcard-0.11.3.jar` / BSD-2-Clause-FreeBSD
 - `com.jakewharton.retrofit:retrofit2-kotlinx-serialization-converter:1.0.0` / `retrofit2-kotlinx-serialization-converter-1.0.0.jar` / Apache-2.0
 - `com.patmanak.contako.crypto:android-golib:2.11.1-go1.27.4-16k-linux2` / `android-golib-2.11.1-go1.27.4-16k-linux2.aar` / GPL-3.0-only

@@ -1,9 +1,12 @@
 package com.patmanak.contako.diagnostics
 
 import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.w3c.dom.Element
 
 class DiagnosticExportSourceContractTest {
     @Test
@@ -16,9 +19,19 @@ class DiagnosticExportSourceContractTest {
         assertTrue(source.contains("ActivityResultContracts.CreateDocument(\"text/plain\")"))
         assertFalse(source.contains("ACTION_SEND"))
         assertFalse(source.contains("FileProvider"))
-        assertFalse(manifest.contains("FileProvider"))
         assertFalse(manifest.contains("com.patmanak.contako.diagnostics"))
-        assertFalse(manifest.contains("androidx.core.content.FileProvider"))
+        val provider = elements("src/main/AndroidManifest.xml", "provider").single {
+            it.getAttribute("android:grantUriPermissions") == "true"
+        }
+        assertEquals(".data.transfer.ContactShareProvider", provider.getAttribute("android:name"))
+        assertEquals("false", provider.getAttribute("android:exported"))
+        assertEquals("\${applicationId}.contact-share", provider.getAttribute("android:authorities"))
+        val resource = provider.getElementsByTagName("meta-data").item(0) as Element
+        assertEquals("android.support.FILE_PROVIDER_PATHS", resource.getAttribute("android:name"))
+        assertEquals("@xml/contact_share_paths", resource.getAttribute("android:resource"))
+        val paths = elements("src/main/res/xml/contact_share_paths.xml", "*").filterNot { it.tagName == "paths" }
+        assertEquals(listOf("cache-path"), paths.map(Element::getTagName))
+        assertEquals("contact-share/", paths.single().getAttribute("path"))
     }
 
     @Test
@@ -37,5 +50,10 @@ class DiagnosticExportSourceContractTest {
     private fun projectFile(relativePath: String): File {
         val candidates = listOf(File(relativePath), File("app", relativePath), File("..", relativePath))
         return candidates.firstOrNull(File::exists) ?: error("Missing project file: $relativePath")
+    }
+
+    private fun elements(file: String, tag: String): List<Element> {
+        val nodes = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(projectFile(file)).getElementsByTagName(tag)
+        return (0 until nodes.length).map { nodes.item(it) as Element }
     }
 }

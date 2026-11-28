@@ -5,6 +5,19 @@
       <verify-signatures>false</verify-signatures>
    </configuration>
    <components>
+      <component group="com.google.zxing" name="core" version="3.5.4">
+         <artifact name="core-3.5.4.jar">
+            <sha256 value="71de5d89341b5fcf5dd89da7f44e84d825d0e084cdf3ec77c9abe26b0f0ceb13" origin="Maven Central release"/>
+         </artifact>
+         <artifact name="core-3.5.4.pom">
+            <sha256 value="502c7368ae869f15428c020a2432eec9dde7436454f3edd1816e0d4b3d0609bf" origin="Maven Central release"/>
+         </artifact>
+      </component>
+      <component group="com.google.zxing" name="zxing-parent" version="3.5.4">
+         <artifact name="zxing-parent-3.5.4.pom">
+            <sha256 value="9133f322d86101c5c478c08ea3d6734dc376423937ddab1aa2a06aae24fc85c9" origin="Maven Central release"/>
+         </artifact>
+      </component>
       <component group="com.patmanak.contako.crypto" name="android-golib" version="2.11.1-go1.27.4-16k-linux2">
          <artifact name="android-golib-2.11.1-go1.27.4-16k-linux2.aar">
             <sha256 value="cf1744ab2bc1f597a96a0c034140ca30db230cbfdecaf5fce8ceca989ea8ddf2" origin="Matching isolated Linux rebuilds, reviewed Proton API and module pins, four ABI and 16 KiB ELF checks"/>

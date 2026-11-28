@@ -5,7 +5,7 @@
   "dependencyDescriptors": [
     {
       "file": "app/build.gradle.kts",
-      "sha256": "DA1BEABF5D7F400D0A445586D409D295AF1F7491F357C11DD81E4DDBC879CC36"
+      "sha256": "314AA82DA93A29A379B585D0AE672D06D4F14A7F3763CA4E8D05C013FA5803EB"
     },
     {
       "file": "app/settings.gradle.kts",
@@ -17,7 +17,7 @@
     },
     {
       "file": "app/gradle/libs.versions.toml",
-      "sha256": "3C44D319910AEDAC539386EE265F597A9C12329AE62B12CAFB018D21390F495C"
+      "sha256": "1B415A986DF378BCCA14DA6FB35FDD33624987E44AC0CA59C46C64D6C39A4111"
     },
     {
       "file": "app/gradle/wrapper/gradle-wrapper.properties",
@@ -25,7 +25,7 @@
     },
     {
       "file": "app/gradle/verification-metadata.xml",
-      "sha256": "E6C57466C0793A3A6434D91A441A3FEBF9E0B524114D11AF7E53F2B930B5D894"
+      "sha256": "64F16ED1409CA0C6E3D4105F5EB6B26C79A8ACA861055C72D59BB7DC8B09910F"
     },
     {
       "file": "app/native/golib/go.mod",
@@ -56,7 +56,7 @@
       "sha256": "6E341EC6E74AB314DE00361AC966727E8C96777678C2ED5E9BE372AD303F0C9B"
     }
   ],
-  "artifactCount": 179,
+  "artifactCount": 180,
   "metadataOnlyComponentCount": 59,
   "embeddedLegalEntryCount": 88,
   "spdxIdentifiers": [
@@ -5719,6 +5719,54 @@
         ],
         "exactPomAttribution": {
           "name": "Guava ListenableFuture only",
+          "url": "",
+          "organization": {
+            "name": "",
+            "url": ""
+          },
+          "scm": {
+            "url": "",
+            "connection": "",
+            "developerConnection": "",
+            "tag": ""
+          },
+          "developers": []
+        }
+      },
+      "embeddedLegalEntries": []
+    },
+    {
+      "coordinates": "com.google.zxing:core:3.5.4",
+      "fileName": "core-3.5.4.jar",
+      "extension": "jar",
+      "classifier": "",
+      "size": 610364,
+      "sha256": "71DE5D89341B5FCF5DD89DA7F44E84D825D0E084CDF3EC77C9ABE26B0F0CEB13",
+      "packaged": true,
+      "licenses": [
+        {
+          "spdx": "Apache-2.0",
+          "observedName": "The Apache Software License, Version 2.0",
+          "observedUrl": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "provenance": {
+        "type": "inherited-parent-pom",
+        "licenseSourceCoordinates": "com.google.zxing:zxing-parent:3.5.4",
+        "licenseSourcePomSha256": "9133F322D86101C5C478C08EA3D6734DC376423937DDAB1AA2A06AAE24FC85C9",
+        "inheritanceDepth": 1,
+        "pomChain": [
+          {
+            "coordinates": "com.google.zxing:core:3.5.4",
+            "sha256": "502C7368AE869F15428C020A2432EEC9DDE7436454F3EDD1816E0D4B3D0609BF"
+          },
+          {
+            "coordinates": "com.google.zxing:zxing-parent:3.5.4",
+            "sha256": "9133F322D86101C5C478C08EA3D6734DC376423937DDAB1AA2A06AAE24FC85C9"
+          }
+        ],
+        "exactPomAttribution": {
+          "name": "ZXing Core",
           "url": "",
           "organization": {
             "name": "",

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contact_share_title">Share contact</string>
+    <string name="contact_share_name">Name</string>
+    <string name="contact_share_file">Share .vcf</string>
+    <string name="contact_share_qr">QR code</string>
+    <string name="contact_share_too_large">Too much data for a QR code. Select fewer fields or share a .vcf file.</string>
+    <string name="contact_share_unavailable">Couldn’t share this contact.</string>
+</resources>

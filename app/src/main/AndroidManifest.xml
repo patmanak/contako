@@ -29,6 +29,16 @@
         android:usesCleartextTraffic="false">
 
         <provider
+            android:name=".data.transfer.ContactShareProvider"
+            android:authorities="${applicationId}.contact-share"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/contact_share_paths" />
+        </provider>
+
+        <provider
             android:name="androidx.startup.InitializationProvider"
             android:exported="false"
             tools:node="merge">
