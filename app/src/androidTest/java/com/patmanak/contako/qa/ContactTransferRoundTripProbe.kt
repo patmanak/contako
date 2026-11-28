@@ -1,9 +1,13 @@
 package com.patmanak.contako.qa
 
 import android.accounts.Account
+import android.content.ContentProviderOperation
+import android.content.ContentUris
 import android.content.Intent
+import android.content.OperationApplicationException
 import android.content.pm.ShortcutManager
 import android.os.Bundle
+import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.Email
 import android.provider.ContactsContract.CommonDataKinds.Note
 import android.provider.ContactsContract.CommonDataKinds.Phone
@@ -21,27 +25,38 @@ import com.patmanak.contako.MainActivity
 import com.patmanak.contako.R
 import com.patmanak.contako.android.account.ContakoAndroidAccountContract
 import com.patmanak.contako.android.shortcuts.FavoriteShortcutIntent
+import com.patmanak.contako.data.android.RoomAndroidProjectionLedger
+import com.patmanak.contako.data.android.mapping.AndroidRowKind
+import com.patmanak.contako.data.android.mapping.AndroidSemanticType
 import com.patmanak.contako.data.gateway.ContactInventoryPage
 import com.patmanak.contako.data.gateway.GatewayOutcome
 import com.patmanak.contako.data.gateway.InventoryCursor
 import com.patmanak.contako.data.gateway.RemoteContactId
 import com.patmanak.contako.data.gateway.RemoteContactPresence
 import com.patmanak.contako.data.gateway.ValidatedCompleteInventory
+import com.patmanak.contako.data.local.AndroidProviderAccountMutationLocks
 import com.patmanak.contako.data.local.ContakoDatabase
 import com.patmanak.contako.domain.duplicates.DuplicateMergeState
 import com.patmanak.contako.domain.duplicates.duplicateCandidates
 import com.patmanak.contako.domain.model.CanonicalContact
 import com.patmanak.contako.domain.model.ContactValueKind
+import com.patmanak.contako.domain.repository.ContactEditBaseline
+import com.patmanak.contako.domain.repository.SaveResult
 import com.patmanak.contako.domain.sync.AccountSyncRunner
 import com.patmanak.contako.domain.sync.SyncRequestDisposition
 import com.patmanak.contako.domain.sync.SyncTrigger
 import com.patmanak.contako.ui.ContactTools
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -86,7 +101,8 @@ class ContactTransferRoundTripProbe {
                 }
                 var failure: Throwable? = null
                 try {
-                    withTimeout(240_000) { journey.exercise() }
+                    val concurrentPhone = InstrumentationRegistry.getArguments().getString("transferProbeConcurrentPhone") == "verify"
+                    withTimeout(if (concurrentPhone) 360_000L else 240_000L) { journey.exercise(concurrentPhone) }
                 } catch (e: Throwable) {
                     failure = e
                     throw e
@@ -148,7 +164,7 @@ private class TransferJourney(
     private val rawIds = mutableMapOf<String, Long>()
     private var importAttempted = false
 
-    suspend fun exercise() {
+    suspend fun exercise(concurrentPhone: Boolean) {
         checkOwner()
         sync()
         check(repo.observePendingMutationCount(scope.value).first() == 0 &&
@@ -209,7 +225,115 @@ private class TransferJourney(
         verifyPeers(localIds[0], listOf(0, 1))
         verifyAbsent(localIds[1])
         report("MERGED_VERIFIED_ON_THREE_PEERS")
+        if (concurrentPhone) exerciseConcurrentPhoneEdit()
     }
+
+    private suspend fun exerciseConcurrentPhoneEdit() = coroutineScope {
+        val id = localIds.first()
+        val source = remoteIds.getValue(id)
+        val rawId = rawIds.getValue(id)
+        val original = tools.contact(id)
+        val target = original.valuesOf(ContactValueKind.PHONE).single { it.value == phone(0) }
+        val nextNumber = phone(2)
+        val armed = CompletableDeferred<Unit>()
+        // Observe one committed SQLite snapshot of both the combined content and its durable intent.
+        // The reader never holds a transaction while waiting for the engine or for the network.
+        val mergedIntent = async(Dispatchers.IO) {
+            val sql = """SELECT o.revision FROM outbox_mutations o
+                JOIN contacts c ON c.account_id=o.account_id AND c.id=o.aggregate_id
+                JOIN contact_values v ON v.account_id=c.account_id AND v.contact_id=c.id
+                WHERE o.account_id=? AND o.aggregate_type='CONTACT' AND o.aggregate_id=?
+                AND o.operation='UPSERT' AND o.state IN ('PENDING','IN_FLIGHT')
+                AND o.remote_identity=? AND o.revision=c.revision AND o.revision=c.pending_mutation_revision
+                AND o.revision>? AND v.kind='PHONE' AND v.id=? AND v.value=? AND upper(v.label)='WORK'"""
+            val args = arrayOf<Any>(scope.value, id, source, original.revision + 1L, target.id, nextNumber)
+            var revision: Long? = null
+            withTimeoutOrNull(90_000) {
+                while (revision == null) {
+                    revision = db.openHelper.readableDatabase.query(sql, args).use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getLong(0) else null
+                    }
+                    armed.complete(Unit)
+                    if (revision == null) delay(30)
+                }
+            }
+            requireNotNull(revision) { "TRANSFER_CONCURRENT_MERGED_INTENT_NOT_OBSERVED" }
+        }
+        armed.await()
+        check(admission.run(generation) {
+            checkOwner()
+            // Only the two local edits and readbacks run under the provider's existing account lock.
+            // No sync request, idle wait or remote call is made until this lock has been released.
+            AndroidProviderAccountMutationLocks.withAccountLock(scope.value) {
+                val ownerRow = androidRows(id).singleOrNull() ?: error("TRANSFER_CONCURRENT_RAW_MISSING")
+                check(ownerRow.id == rawId && ownerRow.source == source && ownerRow.claim == id && !ownerRow.dirty) {
+                    "TRANSFER_CONCURRENT_OWNERSHIP_REQUIRED"
+                }
+                val oldPhone = phoneRows(rawId).single { it.number == phone(0) }
+                val originalBaseline = RoomAndroidProjectionLedger(db).loadBaseline(scope, id)
+                    ?: error("TRANSFER_CONCURRENT_BASELINE_ABSENT")
+                val baselinePhone = originalBaseline.rows.single { it.kind == AndroidRowKind.PHONE && it.identity.canonicalValueId == target.id }
+                val ledger = requireNotNull(db.androidProjectionLedgerDao().get(scope.value, id))
+                val bindings = db.androidProviderIdentityDao().getAttachedBindingGroup(scope.value, id, ledger.providerEpoch,
+                    rawId, oldPhone.id)
+                check(ledger.sourceIdentity == source && ledger.rawContactLocator == rawId &&
+                    bindings.any { it.canonicalValueId == target.id && it.androidAccountName == account.name } &&
+                    baselinePhone.value == oldPhone.number && oldPhone.type != Phone.TYPE_WORK &&
+                    baselinePhone.semanticType != AndroidSemanticType.WORK) { "TRANSFER_CONCURRENT_BASELINE_MISMATCH" }
+
+                val saved = repo.saveContactWithGroupAssignments(original.copy(values = original.values.map {
+                    if (it.id == target.id) it.copy(value = nextNumber) else it
+                }), emptySet(), emptySet(), ContactEditBaseline(original, emptySet()))
+                check(saved is SaveResult.Saved && saved.value.revision == original.revision + 1L) {
+                    "TRANSFER_CONCURRENT_CANONICAL_EDIT_REJECTED"
+                }
+                val intent = db.outboxDao().get(scope.value, "CONTACT", id)
+                check(intent != null && intent.operation == "UPSERT" && intent.remoteIdentity == source &&
+                    intent.revision == saved.value.pendingMutationRevision && intent.revision == saved.value.revision) {
+                    "TRANSFER_CONCURRENT_CANONICAL_INTENT_ABSENT"
+                }
+                val assertOwner = ContentProviderOperation.newAssertQuery(ContentUris.withAppendedId(RawContacts.CONTENT_URI, rawId))
+                    .withSelection("${RawContacts.ACCOUNT_NAME}=? AND ${RawContacts.ACCOUNT_TYPE}=? AND ${RawContacts.DATA_SET} IS NULL " +
+                        "AND ${RawContacts.SYNC1}=? AND ${RawContacts.SOURCE_ID}=? AND ${RawContacts.VERSION}=? AND " +
+                        "${RawContacts.DELETED}=0 AND ${RawContacts.DIRTY}=0",
+                        arrayOf(account.name, account.type, id, source, ownerRow.version.toString()))
+                    .withExpectedCount(1).build()
+                val editTypeOnly = ContentProviderOperation.newUpdate(ContentUris.withAppendedId(Data.CONTENT_URI, oldPhone.id))
+                    .withSelection("${Data.RAW_CONTACT_ID}=? AND ${Data.MIMETYPE}=? AND ${Phone.NUMBER}=? AND ${Data.DATA_VERSION}=?",
+                        arrayOf(rawId.toString(), Phone.CONTENT_ITEM_TYPE, oldPhone.number, oldPhone.version.toString()))
+                    .withValue(Phone.TYPE, Phone.TYPE_WORK).withExpectedCount(1).build()
+                try {
+                    app.contentResolver.applyBatch(ContactsContract.AUTHORITY, arrayListOf(assertOwner, editTypeOnly))
+                } catch (_: OperationApplicationException) {
+                    error("TRANSFER_CONCURRENT_PROVIDER_PRECONDITION_LOST")
+                }
+                val native = phoneRows(rawId).single { it.id == oldPhone.id }
+                check(native.number == oldPhone.number && native.type == Phone.TYPE_WORK &&
+                    RoomAndroidProjectionLedger(db).loadBaseline(scope, id) == originalBaseline) {
+                    "TRANSFER_CONCURRENT_NATIVE_EDIT_NOT_ON_OLD_BASELINE"
+                }
+            }
+        }) { "TRANSFER_CONCURRENT_OWNER_CHANGED" }
+        settle("TRANSFER_CONCURRENT_EDITS_NOT_CONVERGED") {
+            val local = repo.getContact(scope.value, id)
+            local != null && local.pendingMutationRevision == null && local.valuesOf(ContactValueKind.PHONE).any {
+                it.value == nextNumber && it.label.equals("WORK", ignoreCase = true)
+            } && phoneRows(rawId).any { it.number == nextNumber && it.type == Phone.TYPE_WORK }
+        }
+        check(mergedIntent.await() > original.revision + 1L) { "TRANSFER_CONCURRENT_MERGED_INTENT_ABSENT" }
+        verifyPeers(id, listOf(0, 1), changedPhone = true)
+        verifyAbsent(localIds[1])
+        report("CONCURRENT_PHONE_INTENT_AND_THREE_PEERS_VERIFIED")
+    }
+
+    private class PhoneRow(val id: Long, val version: Long, val number: String, val type: Int)
+    private fun phoneRows(rawId: Long): List<PhoneRow> =
+        app.contentResolver.query(Data.CONTENT_URI, arrayOf(Data._ID, Data.DATA_VERSION, Phone.NUMBER, Phone.TYPE),
+            "${Data.RAW_CONTACT_ID}=? AND ${Data.MIMETYPE}=?", arrayOf(rawId.toString(), Phone.CONTENT_ITEM_TYPE), null)?.use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) add(PhoneRow(cursor.getLong(0), cursor.getLong(1), cursor.getString(2), cursor.getInt(3)))
+            }
+        } ?: error("TRANSFER_ANDROID_PHONES_UNREADABLE")
 
     private suspend fun checkOwner() {
         check(admission.accepts(generation) && runtime.readyOwnerUserId()?.id == owner && runtime.localOwnerIdentity() == owner) {
@@ -232,24 +356,29 @@ private class TransferJourney(
         error(errorCode)
     }
 
-    private fun verifyFields(contact: CanonicalContact, slots: List<Int>, phase: String) {
+    private fun expectedPhones(slots: List<Int>, changed: Boolean) = slots.map { phone(if (changed && it == 0) 2 else it) }.sorted()
+
+    private fun verifyFields(contact: CanonicalContact, slots: List<Int>, phase: String, changedPhone: Boolean = false) {
         fun values(kind: ContactValueKind) = contact.valuesOf(kind).map { it.value }.sorted()
         check(!contact.isDeleted && contact.displayName == name && contact.isFavorite == (1 in slots) &&
             values(ContactValueKind.EMAIL) == slots.map(::email).sorted() &&
-            values(ContactValueKind.PHONE) == slots.map(::phone).sorted() &&
+            values(ContactValueKind.PHONE) == expectedPhones(slots, changedPhone) &&
             values(ContactValueKind.NOTE) == if (1 in slots) listOf(note) else emptyList()) { "TRANSFER_${phase}_FIELDS" }
+        if (changedPhone) check(contact.valuesOf(ContactValueKind.PHONE).all {
+            it.label.equals("WORK", true) == (it.value == phone(2))
+        }) { "TRANSFER_${phase}_PHONE_TYPE" }
     }
 
-    private suspend fun verifyPeers(id: String, slots: List<Int>) {
+    private suspend fun verifyPeers(id: String, slots: List<Int>, changedPhone: Boolean = false) {
         checkOwner()
         val local = repo.getContact(scope.value, id) ?: error("TRANSFER_LOCAL_CONTACT_MISSING")
         val remoteId = local.remoteContactId ?: error("TRANSFER_REMOTE_ID_MISSING")
         check(remoteIds.put(id, remoteId).let { it == null || it == remoteId }) { "TRANSFER_REMOTE_ID_CHANGED" }
-        verifyFields(local, slots, "ROOM")
+        verifyFields(local, slots, "ROOM", changedPhone)
         val verified = runtime.gateD.verifiedCards.fetch(scope, RemoteContactId(remoteId)).checked("TRANSFER_REMOTE_UNREADABLE")
         check(verified.id.value == remoteId && verified.contact.remoteVCardUid == id &&
             local.remoteVCardUid == id) { "TRANSFER_VERIFIED_IDENTITY_MISMATCH" }
-        verifyFields(verified.contact, slots, "PROTON")
+        verifyFields(verified.contact, slots, "PROTON", changedPhone)
         val row = androidRows(id).singleOrNull() ?: error("TRANSFER_OWNED_ANDROID_CARD_MISSING_OR_DUPLICATED")
         val ledger = db.androidProjectionLedgerDao().get(scope.value, id)
         check(row.id == ledger?.rawContactLocator && row.source == remoteId && row.claim == id &&
@@ -262,11 +391,14 @@ private class TransferJourney(
         } ?: error("TRANSFER_ANDROID_DATA_UNREADABLE")
         check(data[StructuredName.CONTENT_ITEM_TYPE] == listOf(name) &&
             data[Email.CONTENT_ITEM_TYPE].orEmpty().sorted() == slots.map(::email).sorted() &&
-            data[Phone.CONTENT_ITEM_TYPE].orEmpty().sorted() == slots.map(::phone).sorted() &&
+            data[Phone.CONTENT_ITEM_TYPE].orEmpty().sorted() == expectedPhones(slots, changedPhone) &&
             data[Note.CONTENT_ITEM_TYPE].orEmpty() == if (1 in slots) listOf(note) else emptyList()) { "TRANSFER_ANDROID_FIELDS" }
+        if (changedPhone) check(phoneRows(row.id).all { (it.type == Phone.TYPE_WORK) == (it.number == phone(2)) }) {
+            "TRANSFER_ANDROID_PHONE_TYPE"
+        }
     }
 
-    private data class Row(val id: Long, val claim: String?, val source: String?, val starred: Boolean)
+    private class Row(val id: Long, val claim: String?, val source: String?, val starred: Boolean, val version: Long, val dirty: Boolean)
 
     private fun androidRows(id: String): List<Row> {
         val selectors = mutableListOf("${RawContacts.SYNC1}=?")
@@ -282,8 +414,9 @@ private class TransferJourney(
         val selection = "${RawContacts.ACCOUNT_NAME}=? AND ${RawContacts.ACCOUNT_TYPE}=? AND ${RawContacts.DATA_SET} IS NULL " +
             "AND ${RawContacts.DELETED}=0 AND (${selectors.joinToString(" OR ")})"
         return app.contentResolver.query(RawContacts.CONTENT_URI, arrayOf(RawContacts._ID, RawContacts.SYNC1,
-            RawContacts.SOURCE_ID, RawContacts.STARRED), selection, args.toTypedArray(), null)?.use { cursor ->
-            buildList { while (cursor.moveToNext()) add(Row(cursor.getLong(0), cursor.getString(1), cursor.getString(2), cursor.getInt(3) != 0)) }
+            RawContacts.SOURCE_ID, RawContacts.STARRED, RawContacts.VERSION, RawContacts.DIRTY), selection, args.toTypedArray(), null)?.use { cursor ->
+            buildList { while (cursor.moveToNext()) add(Row(cursor.getLong(0), cursor.getString(1), cursor.getString(2),
+                cursor.getInt(3) != 0, cursor.getLong(4), cursor.getInt(5) != 0)) }
         } ?: error("TRANSFER_ANDROID_RAW_UNREADABLE")
     }
 
