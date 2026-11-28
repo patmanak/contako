@@ -4,14 +4,17 @@ import com.patmanak.contako.domain.model.CanonicalContact
 import com.patmanak.contako.domain.model.ContactValueKind
 import java.util.Locale
 
-internal fun contactNameMatchKey(name: String): String? = name.trim().replace(Regex("\\s+"), " ")
+private val nameWhitespace = Regex("\\s+")
+private val phoneSeparators = Regex("[\\s().\\-]")
+
+internal fun contactNameMatchKey(name: String): String? = name.trim().replace(nameWhitespace, " ")
     .lowercase(Locale.ROOT).takeIf(String::isNotEmpty)?.let { "name:$it" }
 
 internal fun contactValueMatchKey(kind: String?, value: String?): String? {
     val text = value?.trim()?.takeIf(String::isNotEmpty) ?: return null
     return when (kind) {
         "EMAIL" -> "email:" + text.lowercase(Locale.ROOT)
-        "PHONE" -> text.removePrefix("tel:").replace(Regex("[\\s().\\-]"), "")
+        "PHONE" -> text.removePrefix("tel:").replace(phoneSeparators, "")
             .takeIf { it.count(Char::isDigit) >= 5 }?.let { "tel:$it" }
         else -> null
     }

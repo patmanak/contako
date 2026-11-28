@@ -14,6 +14,7 @@ internal fun recontextualizeContactForRecreation(
 ): CanonicalContact {
     require(destinationId.isNotBlank() && destinationId != source.id && destinationId != source.remoteVCardUid && destinationId != source.remoteContactId)
     val emails = source.valuesOf(ContactValueKind.EMAIL)
+    val sourceLines = ContactValueSourceLines(source.preservationEnvelope)
     require(assignments.all { edge -> groups.count { it.id == edge.groupId } == 1 && emails.any { it.id == edge.emailValueId } })
     // The service may collapse repeated addresses into one email identity. Until a distinct
     // occurrence identity can be proved, divergent group sets cannot safely be recreated.
@@ -23,12 +24,12 @@ internal fun recontextualizeContactForRecreation(
     // Clear CATEGORIES are label names attached to an exact signed EMAIL group. Unknown or
     // unbound categories cannot safely become group assignments on another contact.
     source.valuesOf(ContactValueKind.CATEGORY).forEach { category ->
-        val categoryLine = source.sourceLine(category)
+        val categoryLine = sourceLines.read(category)
         require(categoryLine.first.startsWith("proton-card-0-"))
         val categoryGroup = categoryLine.second.substringBefore(':').substringBefore(';').substringBeforeLast('.', "")
         require(categoryGroup.isNotBlank())
         val matchingEmails = emails.filter { email ->
-            val line = source.sourceLine(email).second
+            val line = sourceLines.read(email).second
             line.substringBefore(':').substringBefore(';').substringBeforeLast('.', "").equals(categoryGroup, true)
         }
         require(matchingEmails.size == 1)
@@ -47,11 +48,23 @@ internal fun recontextualizeContactForRecreation(
     ).also { ProtonContactVCardCodec().encode(it) }
 }
 
-internal fun CanonicalContact.sourceLine(value: ContactValue): Pair<String, String> {
-    val key = requireNotNull(value.preservationKey)
-    val cardKey = key.substringBeforeLast("#line=", "")
-    val index = key.substringAfterLast("#line=", "").substringBefore("#value=").toIntOrNull()
-    require(cardKey.isNotBlank() && index != null && index >= 0)
-    val card = requireNotNull(preservationEnvelope?.valueSourceCards()?.get(cardKey))
-    return cardKey to requireNotNull(unfoldBoundedVCard(card).lines.getOrNull(index))
+/** Per contact and per operation. Pinned positional references never cross identities or calls. */
+internal class ContactValueSourceLines(
+    envelope: PreservationEnvelope?,
+    private val unfold: (String) -> List<String> = { unfoldBoundedVCard(it).lines },
+) {
+    private val cards = envelope?.valueSourceCards().orEmpty()
+    private val lines = mutableMapOf<String, List<String>>()
+
+    fun read(value: ContactValue): Pair<String, String> {
+        val key = requireNotNull(value.preservationKey)
+        val cardKey = key.substringBeforeLast("#line=", "")
+        val index = key.substringAfterLast("#line=", "").substringBefore("#value=").toIntOrNull()
+        require(cardKey.isNotBlank() && index != null && index >= 0)
+        val source = lines.getOrPut(cardKey) { unfold(requireNotNull(cards[cardKey])) }
+        return cardKey to requireNotNull(source.getOrNull(index))
+    }
 }
+
+internal fun CanonicalContact.sourceLine(value: ContactValue): Pair<String, String> =
+    ContactValueSourceLines(preservationEnvelope).read(value)

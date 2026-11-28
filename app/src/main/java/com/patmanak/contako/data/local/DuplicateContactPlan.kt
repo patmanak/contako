@@ -3,7 +3,7 @@ package com.patmanak.contako.data.local
 import com.patmanak.contako.data.proton.PROTON_EMAIL_ID_KEY
 import com.patmanak.contako.data.proton.PROTON_GROUP_IDS_KEY
 import com.patmanak.contako.data.proton.ProtonContactVCardCodec
-import com.patmanak.contako.data.proton.sourceLine
+import com.patmanak.contako.data.proton.ContactValueSourceLines
 import com.patmanak.contako.data.proton.unfoldBoundedVCard
 import com.patmanak.contako.data.proton.valueSourceCards
 import com.patmanak.contako.domain.duplicates.DuplicateMergePreview
@@ -52,6 +52,8 @@ private class DuplicateFieldPlan(
     private val edges = survivorEdges.toMutableSet()
     private val survivorCards = survivor.preservationEnvelope?.valueSourceCards().orEmpty()
     private val otherCards = other.preservationEnvelope?.valueSourceCards().orEmpty()
+    private val survivorLines = ContactValueSourceLines(survivor.preservationEnvelope)
+    private val otherLines = ContactValueSourceLines(other.preservationEnvelope)
     private val rekey = mutableMapOf<String, String>()
     private val survivorGroups = survivorEdges.groupBy({ it.emailValueId }, { it.groupId })
     private val otherGroups = otherEdges.groupBy({ it.emailValueId }, { it.groupId })
@@ -60,30 +62,30 @@ private class DuplicateFieldPlan(
     fun build(): Pair<CanonicalContact, Set<ContactGroupAssignment>> {
         val envelope = mergedEnvelope()
         val originalValues = survivor.values.filter { it.kind != ContactValueKind.UNKNOWN_VCARD_PROPERTY }
-            .groupBy { comparableValue(survivor, it, survivorGroups[it.id].orEmpty().toSet()) }
+            .groupBy { comparableValue(survivorLines, it, survivorGroups[it.id].orEmpty().toSet()) }
             .mapValues { (_, occurrences) -> ArrayDeque(occurrences) }
+        val emailsBySourceGroup = other.valuesOf(ContactValueKind.EMAIL).filter { it.preservationKey != null }
+            .groupBy { otherLines.read(it).second.vcardGroup() }
         val survivorName = survivor.valuesOf(ContactValueKind.STRUCTURED_NAME).singleOrNull()
         require(survivor.valuesOf(ContactValueKind.STRUCTURED_NAME).size <= 1 &&
             other.valuesOf(ContactValueKind.STRUCTURED_NAME).size <= 1)
         for (source in other.values) {
             if (source.kind == ContactValueKind.CATEGORY) {
                 // An imported unbound category has no authoritative group or occurrence. Leave both cards intact.
-                val group = other.sourceLine(source).second.vcardGroup()
-                val email = other.valuesOf(ContactValueKind.EMAIL).singleOrNull {
-                    it.preservationKey != null && other.sourceLine(it).second.vcardGroup() == group
-                }
+                val group = otherLines.read(source).second.vcardGroup()
+                val email = emailsBySourceGroup[group]?.singleOrNull()
                 require(group != null && email != null &&
                     otherGroups[email.id].orEmpty().any { groupNames[it] == source.value })
                 continue
             }
             val groups = otherGroups[source.id].orEmpty().toSet()
-            val same = originalValues[comparableValue(other, source, groups)]?.removeFirstOrNull()
+            val same = originalValues[comparableValue(otherLines, source, groups)]?.removeFirstOrNull()
             if (same != null) continue
             if (source.kind == ContactValueKind.STRUCTURED_NAME && survivorName != null) {
                 // Both structured names cannot occupy N. Never discard additional components or decorations.
                 val extra = source.components.filter { (key, value) -> key !in setOf("given", "family") && value.isNotBlank() }
                 require(extra.all { (key, value) -> survivorName.components[key].isNullOrBlank() || survivorName.components[key] == value })
-                require(source.preservationKey == null || ';' !in other.sourceLine(source).second.substringBefore(':'))
+                require(source.preservationKey == null || ';' !in otherLines.read(source).second.substringBefore(':'))
                 val index = values.indexOfFirst { it.id == survivorName.id }
                 values[index] = survivorName.copy(components = survivorName.components + extra)
                 continue
@@ -153,11 +155,11 @@ private class DuplicateFieldPlan(
             .first { candidate -> existingGroups.none { it.startsWith(candidate) } }
         val allSourceCards = (otherCards.values + incomingCurrent.values).distinct()
         val linkedUnknown = other.values.filter { it.kind == ContactValueKind.UNKNOWN_VCARD_PROPERTY }
-            .mapNotNull { other.sourceLine(it).second.vcardGroup() }.toSet()
+            .mapNotNull { otherLines.read(it).second.vcardGroup() }.toSet()
         // Rebuilding decorated managed fields may allocate new ITEM numbers. Do not detach a
         // grouped extension from an email/phone when its link cannot be represented by the codec.
         val linkedManaged = other.values.filter { it.kind != ContactValueKind.UNKNOWN_VCARD_PROPERTY }
-            .mapNotNull { if (it.preservationKey != null) other.sourceLine(it).second.vcardGroup() else null }.toSet()
+            .mapNotNull { if (it.preservationKey != null) otherLines.read(it).second.vcardGroup() else null }.toSet()
         require(linkedUnknown.intersect(linkedManaged).isEmpty())
         // Distinct source namespaces prevent e.g. ITEM1.CATEGORIES from following the other
         // card's ITEM1.EMAIL. Keep line indices stable and unknown-only groups together.
@@ -188,8 +190,8 @@ private data class MergeOccurrence(
     val value: ContactValue, val decoration: String?, val groups: Set<String>,
 ) { override fun toString() = "MergeOccurrence(REDACTED)" }
 
-private fun comparableValue(contact: CanonicalContact, value: ContactValue, groups: Set<String>): MergeOccurrence {
-    val line = if (value.preservationKey != null) contact.sourceLine(value).second else null
+private fun comparableValue(lines: ContactValueSourceLines, value: ContactValue, groups: Set<String>): MergeOccurrence {
+    val line = if (value.preservationKey != null) lines.read(value).second else null
     return MergeOccurrence(value.copy(id = "", order = 0, isPrimary = false, preservationKey = null,
         metadata = value.metadata - PROTON_EMAIL_ID_KEY - PROTON_GROUP_IDS_KEY),
         line?.let { original -> if (original.vcardGroup() == null) original else original.substringAfter('.') }, groups)

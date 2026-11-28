@@ -8,7 +8,9 @@ import com.patmanak.contako.data.gateway.*
 import com.patmanak.contako.data.proton.*
 import com.patmanak.contako.data.sync.EventDrivenRemoteReadSession
 import com.patmanak.contako.data.sync.IncrementalRemoteContactStage
+import com.patmanak.contako.data.sync.IncrementalRemoteGroupStage
 import com.patmanak.contako.data.sync.RemoteContactStageResult
+import com.patmanak.contako.data.sync.RemoteGroupStageResult
 import com.patmanak.contako.domain.model.CanonicalContact
 import com.patmanak.contako.domain.repository.SaveResult
 import com.patmanak.contako.domain.sync.ContactConflictChoice
@@ -114,7 +116,9 @@ class MassRemoteDeletionDeviceTest {
             assertEquals(ids.size, complete.deletedCount)
             assertEquals(ids, confirmations.toSet())
             assertEquals(ids.size, confirmations.size)
-            assertEquals("after", RoomContactInventoryCheckpointStore(db).loadHeader(account)!!.checkpoint.eventCursor)
+            val afterReplay = RoomContactInventoryCheckpointStore(db).loadHeader(account)!!.checkpoint
+            assertEquals("after", afterReplay.eventCursor)
+            assertEquals(EventDrivenRemoteReadSession.STRATEGY_VERSION, afterReplay.eventStrategyVersion)
             assertTrue(db.remoteHydrationObligationDao().getAll(account.value).isEmpty())
             confirmations.clear()
             assertEquals(0, (pass(db, ids, confirmations) as RemoteContactStageResult.Success).deletedCount)
@@ -142,8 +146,21 @@ class MassRemoteDeletionDeviceTest {
         }, object : ProtonContactEventResourceGateway {
             override suspend fun contact(account: AccountScope, id: RemoteContactId) = error("Unexpected contact lookup")
             override suspend fun emailOwner(account: AccountScope, id: RemoteEmailId) = error("Unexpected email lookup")
-            override suspend fun groups(account: AccountScope, ids: Set<RemoteGroupId>) = error("Unexpected group lookup")
+            override suspend fun groups(account: AccountScope, ids: Set<RemoteGroupId>): GatewayOutcome<AvailableContactGroups> {
+                check(account == this@MassRemoteDeletionDeviceTest.account && ids.isEmpty())
+                return GatewayOutcome.Success(AvailableContactGroups(emptyList()))
+            }
         }, clock = { 1_001L })
+        // As in the shared sync runner, the group stage must commit this same event interval first.
+        // Skipping it deliberately leaves a durable full-rescan obligation for the next pass.
+        val groups = IncrementalRemoteGroupStage(object : ProtonContactGroupGateway {
+            override fun capabilities() = ContactGroupCapabilities.PROTON_CORE_36_6_2_SURFACE
+            override suspend fun list(account: AccountScope) = error("Unexpected full group catalog")
+            override suspend fun create(account: AccountScope, mutation: ContactGroupMutation.Create) = error("Unexpected group write")
+            override suspend fun update(account: AccountScope, mutation: ContactGroupMutation.Update) = error("Unexpected group write")
+            override suspend fun delete(account: AccountScope, mutation: ContactGroupMutation.Delete) = error("Unexpected group write")
+        }, RoomRemoteGroupReconciliationStore(db), eventSession = session)
+        assertEquals(RemoteGroupStageResult.Success(0), groups.run(account))
         return IncrementalRemoteContactStage(ProtonContactInventoryGateway { _, _ -> error("Unexpected full inventory") },
             ProtonVerifiedContactCardGateway { _, _ -> error("Unexpected card hydration") }, planner,
             RoomRemoteCanonicalReconciliationStore(db), existenceGateway = ProtonContactExistenceGateway { owner, id ->

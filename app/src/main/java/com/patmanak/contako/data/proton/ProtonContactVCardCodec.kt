@@ -757,8 +757,9 @@ internal class ProtonContactVCardCodec(
                 if (text.isNotBlank()) fields += "n${index + 1}.$property:" + escape(text)
             }
         }
+        val sources = ContactValueSourceLines(original.preservationEnvelope)
         for (value in contact.valuesOf(ContactValueKind.UNKNOWN_VCARD_PROPERTY)) {
-            val (key, line) = original.sourceLine(value)
+            val (key, line) = sources.read(value)
             appendSection(if (key.startsWith("proton-card-3-") || key.startsWith("proton-card-1-")) "p" else "s", listOf(line))
         }
         if (selectedIds == null && original.isFavorite) fields += FAVORITE_LINE
