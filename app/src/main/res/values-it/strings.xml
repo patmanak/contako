@@ -544,4 +544,27 @@
         <item quantity="other">Tra %1$d giorni</item>
     </plurals>
     <string name="birthday_turns_age">Compie %1$d anni</string>
+    <string name="settings_birthday_reminders">Promemoria compleanni</string>
+    <string name="birthday_reminders_empty_title">Ancora nessun promemoria</string>
+    <string name="birthday_reminders_empty_body">Aggiungi un promemoria per ricevere una notifica prima di un compleanno.</string>
+    <string name="birthday_reminder_add">Aggiungi promemoria</string>
+    <string name="birthday_reminder_days_before_label">Giorni prima del compleanno</string>
+    <string name="birthday_reminder_days_before_invalid">Inserisci un numero da 0 a 365.</string>
+    <string name="birthday_reminder_duplicate">Questo promemoria esiste già.</string>
+    <string name="birthday_reminder_time_label">Ora</string>
+    <plurals name="birthday_reminder_days_before">
+        <item quantity="one">%1$d giorno prima</item>
+        <item quantity="many">%1$d giorni prima</item>
+        <item quantity="other">%1$d giorni prima</item>
+    </plurals>
+    <string name="birthday_reminder_on_the_day">Il giorno stesso</string>
+    <string name="birthday_reminder_remove">Rimuovi promemoria</string>
+    <string name="birthday_reminder_notifications_on">Le notifiche sono consentite</string>
+    <string name="birthday_reminder_notifications_off">Le notifiche sono disattivate, quindi i promemoria non possono essere mostrati.</string>
+    <string name="birthday_reminder_allow_notifications">Consenti notifiche</string>
+    <string name="birthday_reminder_notification_settings">Impostazioni notifiche</string>
+    <string name="birthday_reminder_exact_on">L’ora esatta è consentita</string>
+    <string name="birthday_reminder_exact_off">Senza l’ora esatta i promemoria possono arrivare in ritardo.</string>
+    <string name="birthday_reminder_allow_exact">Consenti ora esatta</string>
+    <string name="birthday_reminder_failed">Impossibile mostrare un promemoria.</string>
 </resources>

@@ -544,4 +544,27 @@
         <item quantity="other">Dentro de %1$d días</item>
     </plurals>
     <string name="birthday_turns_age">Cumple %1$d</string>
+    <string name="settings_birthday_reminders">Recordatorios de cumpleaños</string>
+    <string name="birthday_reminders_empty_title">Aún no hay recordatorios</string>
+    <string name="birthday_reminders_empty_body">Añade un recordatorio para recibir una notificación antes de un cumpleaños.</string>
+    <string name="birthday_reminder_add">Añadir recordatorio</string>
+    <string name="birthday_reminder_days_before_label">Días antes del cumpleaños</string>
+    <string name="birthday_reminder_days_before_invalid">Introduce un número del 0 al 365.</string>
+    <string name="birthday_reminder_duplicate">Este recordatorio ya existe.</string>
+    <string name="birthday_reminder_time_label">Hora</string>
+    <plurals name="birthday_reminder_days_before">
+        <item quantity="one">%1$d día antes</item>
+        <item quantity="many">%1$d días antes</item>
+        <item quantity="other">%1$d días antes</item>
+    </plurals>
+    <string name="birthday_reminder_on_the_day">El mismo día</string>
+    <string name="birthday_reminder_remove">Quitar recordatorio</string>
+    <string name="birthday_reminder_notifications_on">Las notificaciones están permitidas</string>
+    <string name="birthday_reminder_notifications_off">Las notificaciones están desactivadas, así que no se pueden mostrar recordatorios.</string>
+    <string name="birthday_reminder_allow_notifications">Permitir notificaciones</string>
+    <string name="birthday_reminder_notification_settings">Ajustes de notificaciones</string>
+    <string name="birthday_reminder_exact_on">La hora exacta está permitida</string>
+    <string name="birthday_reminder_exact_off">Sin hora exacta, los recordatorios pueden llegar tarde.</string>
+    <string name="birthday_reminder_allow_exact">Permitir hora exacta</string>
+    <string name="birthday_reminder_failed">No se pudo mostrar un recordatorio.</string>
 </resources>

@@ -553,4 +553,28 @@
         <item quantity="other">Za %1$d dni</item>
     </plurals>
     <string name="birthday_turns_age">Obchodzi %1$d. urodziny</string>
+    <string name="settings_birthday_reminders">Przypomnienia o urodzinach</string>
+    <string name="birthday_reminders_empty_title">Brak przypomnień</string>
+    <string name="birthday_reminders_empty_body">Dodaj przypomnienie, aby otrzymać powiadomienie przed urodzinami.</string>
+    <string name="birthday_reminder_add">Dodaj przypomnienie</string>
+    <string name="birthday_reminder_days_before_label">Dni przed urodzinami</string>
+    <string name="birthday_reminder_days_before_invalid">Wpisz liczbę od 0 do 365.</string>
+    <string name="birthday_reminder_duplicate">To przypomnienie już istnieje.</string>
+    <string name="birthday_reminder_time_label">Godzina</string>
+    <plurals name="birthday_reminder_days_before">
+        <item quantity="one">%1$d dzień wcześniej</item>
+        <item quantity="few">%1$d dni wcześniej</item>
+        <item quantity="many">%1$d dni wcześniej</item>
+        <item quantity="other">%1$d dni wcześniej</item>
+    </plurals>
+    <string name="birthday_reminder_on_the_day">W dniu urodzin</string>
+    <string name="birthday_reminder_remove">Usuń przypomnienie</string>
+    <string name="birthday_reminder_notifications_on">Powiadomienia są dozwolone</string>
+    <string name="birthday_reminder_notifications_off">Powiadomienia są wyłączone, więc przypomnienia nie mogą być wyświetlane.</string>
+    <string name="birthday_reminder_allow_notifications">Zezwól na powiadomienia</string>
+    <string name="birthday_reminder_notification_settings">Ustawienia powiadomień</string>
+    <string name="birthday_reminder_exact_on">Dokładna godzina jest dozwolona</string>
+    <string name="birthday_reminder_exact_off">Bez dokładnej godziny przypomnienia mogą przyjść z opóźnieniem.</string>
+    <string name="birthday_reminder_allow_exact">Zezwól na dokładną godzinę</string>
+    <string name="birthday_reminder_failed">Nie można było wyświetlić przypomnienia.</string>
 </resources>

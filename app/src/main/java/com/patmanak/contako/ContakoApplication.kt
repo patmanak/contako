@@ -18,6 +18,8 @@ import com.patmanak.contako.data.sync.AndroidExistingContactPlanRepairObserver
 import com.patmanak.contako.data.sync.AndroidExistingContactPlanRepairReason
 
 import android.app.Application
+import com.patmanak.contako.android.reminders.BirthdayReminderStore
+import com.patmanak.contako.android.reminders.SharedPreferencesBirthdayReminderStore
 import com.patmanak.contako.android.sync.AndroidAccountSyncRunnerResolver
 import com.patmanak.contako.android.sync.ContakoSyncAdapterRuntime
 import com.patmanak.contako.android.account.AccountRemovalCoordinator
@@ -31,6 +33,7 @@ import com.patmanak.contako.data.proton.ProtonGateCRuntime
 import com.patmanak.contako.data.proton.GateCInteractiveHumanVerification
 import com.patmanak.contako.data.sync.ProductionSharedSyncRuntime
 import com.patmanak.contako.data.sync.composeProductionSharedSyncRuntime
+import com.patmanak.contako.domain.policy.BirthdayReminderRule
 import com.patmanak.contako.domain.repository.ContactRepository
 import com.patmanak.contako.data.sync.RoomSyncRecoveryDataSource
 import com.patmanak.contako.data.sync.AndroidNetworkStateProvider
@@ -84,6 +87,12 @@ class ContakoApplication : Application(), ContakoSyncAdapterRuntime, ContakoAcco
     internal val languagePreferences: LanguagePreferenceBoundary by lazy {
         AndroidLanguagePreferenceStore(this)
     }
+
+    internal val birthdayReminderStore: BirthdayReminderStore by lazy { SharedPreferencesBirthdayReminderStore(this) }
+
+    /** New rules start a fresh delivery window; nothing before now is caught up. */
+    internal fun setBirthdayReminderRules(rules: List<BirthdayReminderRule>) =
+        birthdayReminderStore.setRules(rules, System.currentTimeMillis())
 
     internal val humanVerification: GateCInteractiveHumanVerification by lazy {
         GateCInteractiveHumanVerification()

@@ -34,13 +34,18 @@ import androidx.compose.ui.unit.dp
 import com.patmanak.contako.R
 import com.patmanak.contako.domain.policy.UpcomingBirthday
 import com.patmanak.contako.ui.components.InfoCard
+import com.patmanak.contako.ui.components.SecondaryButton
 import java.text.Collator
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** Account-menu page listing contacts by their next birthday. It is read-only and never starts sync or provider work. */
 @Composable
-internal fun UpcomingBirthdaysScreen(viewModel: ContactsViewModel, state: ContactsUiState) {
+internal fun UpcomingBirthdaysScreen(
+    viewModel: ContactsViewModel,
+    state: ContactsUiState,
+    onOpenReminders: (() -> Unit)? = null,
+) {
     val upcoming by viewModel.upcomingBirthdays.collectAsState()
     UpcomingBirthdaysContent(
         upcoming = upcoming,
@@ -48,6 +53,7 @@ internal fun UpcomingBirthdaysScreen(viewModel: ContactsViewModel, state: Contac
         readFailed = state.directoryReadFailed,
         onOpen = viewModel::openUpcomingBirthday,
         onRetry = viewModel::retryDirectoryRead,
+        onOpenReminders = onOpenReminders,
     )
 }
 
@@ -58,6 +64,7 @@ internal fun UpcomingBirthdaysContent(
     readFailed: Boolean,
     onOpen: (String) -> Unit,
     onRetry: () -> Unit,
+    onOpenReminders: (() -> Unit)? = null,
 ) {
     if (loading || readFailed) {
         DirectoryReadStatus(failed = readFailed, onRetry = onRetry)
@@ -74,6 +81,12 @@ internal fun UpcomingBirthdaysContent(
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (onOpenReminders != null) {
+            item {
+                SecondaryButton(stringResource(R.string.settings_birthday_reminders), onOpenReminders,
+                    modifier = Modifier.fillMaxWidth())
+            }
+        }
         if (entries.isEmpty()) {
             item {
                 InfoCard(stringResource(R.string.birthdays_empty_title)) {

@@ -33,6 +33,7 @@ import com.patmanak.contako.ui.ContactsViewModel
 import com.patmanak.contako.ui.AccountContactsViewModelStore
 import com.patmanak.contako.ui.ContactsPermissionBoundary
 import com.patmanak.contako.ui.ContactsPermissionAction
+import com.patmanak.contako.ui.rememberBirthdayReminderHost
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.drop
 import com.patmanak.contako.ui.auth.AuthenticationDestination
@@ -91,6 +92,9 @@ class MainActivity : ComponentActivity() {
             ContakoTheme(themeMode = themeMode, systemDarkTheme = systemDarkTheme) {
                 val notificationsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
                     application.refreshSyncNotification()
+                }
+                val birthdayReminders = rememberBirthdayReminderHost(this@MainActivity, application.birthdayReminderStore) {
+                    application.setBirthdayReminderRules(it)
                 }
                 val permissionLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestMultiplePermissions(),
@@ -208,6 +212,7 @@ class MainActivity : ComponentActivity() {
                             application.languagePreferences.setLanguage(it)
                             if (Build.VERSION.SDK_INT < 33) recreate()
                         },
+                        birthdayReminders = birthdayReminders,
                         signOutInProgress = authenticationState.isSigningOut,
                         accountMutationsBlocked = mutationAccess.blocked,
                         signOutResult = authenticationState.signOutResult,

@@ -535,4 +535,26 @@
         <item quantity="other">In %1$d Tagen</item>
     </plurals>
     <string name="birthday_turns_age">Wird %1$d</string>
+    <string name="settings_birthday_reminders">Geburtstagserinnerungen</string>
+    <string name="birthday_reminders_empty_title">Noch keine Erinnerungen</string>
+    <string name="birthday_reminders_empty_body">Fügen Sie eine Erinnerung hinzu, um vor einem Geburtstag benachrichtigt zu werden.</string>
+    <string name="birthday_reminder_add">Erinnerung hinzufügen</string>
+    <string name="birthday_reminder_days_before_label">Tage vor dem Geburtstag</string>
+    <string name="birthday_reminder_days_before_invalid">Geben Sie eine Zahl von 0 bis 365 ein.</string>
+    <string name="birthday_reminder_duplicate">Diese Erinnerung gibt es bereits.</string>
+    <string name="birthday_reminder_time_label">Uhrzeit</string>
+    <plurals name="birthday_reminder_days_before">
+        <item quantity="one">%1$d Tag vorher</item>
+        <item quantity="other">%1$d Tage vorher</item>
+    </plurals>
+    <string name="birthday_reminder_on_the_day">Am Tag</string>
+    <string name="birthday_reminder_remove">Erinnerung entfernen</string>
+    <string name="birthday_reminder_notifications_on">Benachrichtigungen sind erlaubt</string>
+    <string name="birthday_reminder_notifications_off">Benachrichtigungen sind aus, daher können keine Erinnerungen angezeigt werden.</string>
+    <string name="birthday_reminder_allow_notifications">Benachrichtigungen erlauben</string>
+    <string name="birthday_reminder_notification_settings">Benachrichtigungseinstellungen</string>
+    <string name="birthday_reminder_exact_on">Die genaue Uhrzeit ist erlaubt</string>
+    <string name="birthday_reminder_exact_off">Ohne die genaue Uhrzeit können Erinnerungen später eintreffen.</string>
+    <string name="birthday_reminder_allow_exact">Genaue Uhrzeit erlauben</string>
+    <string name="birthday_reminder_failed">Eine Erinnerung konnte nicht angezeigt werden.</string>
 </resources>

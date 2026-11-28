@@ -535,4 +535,26 @@
         <item quantity="other">In %1$d days</item>
     </plurals>
     <string name="birthday_turns_age">Turns %1$d</string>
+    <string name="settings_birthday_reminders">Birthday reminders</string>
+    <string name="birthday_reminders_empty_title">No reminders yet</string>
+    <string name="birthday_reminders_empty_body">Add a reminder to get notified before a birthday.</string>
+    <string name="birthday_reminder_add">Add reminder</string>
+    <string name="birthday_reminder_days_before_label">Days before the birthday</string>
+    <string name="birthday_reminder_days_before_invalid">Enter a number from 0 to 365.</string>
+    <string name="birthday_reminder_duplicate">This reminder already exists.</string>
+    <string name="birthday_reminder_time_label">Time</string>
+    <plurals name="birthday_reminder_days_before">
+        <item quantity="one">%1$d day before</item>
+        <item quantity="other">%1$d days before</item>
+    </plurals>
+    <string name="birthday_reminder_on_the_day">On the day</string>
+    <string name="birthday_reminder_remove">Remove reminder</string>
+    <string name="birthday_reminder_notifications_on">Notifications are allowed</string>
+    <string name="birthday_reminder_notifications_off">Notifications are off, so reminders cannot be shown.</string>
+    <string name="birthday_reminder_allow_notifications">Allow notifications</string>
+    <string name="birthday_reminder_notification_settings">Notification settings</string>
+    <string name="birthday_reminder_exact_on">Exact timing is allowed</string>
+    <string name="birthday_reminder_exact_off">Without exact timing, reminders may arrive late.</string>
+    <string name="birthday_reminder_allow_exact">Allow exact timing</string>
+    <string name="birthday_reminder_failed">A reminder could not be shown.</string>
 </resources>

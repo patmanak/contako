@@ -535,4 +535,26 @@
         <item quantity="other">Over %1$d dagen</item>
     </plurals>
     <string name="birthday_turns_age">Wordt %1$d</string>
+    <string name="settings_birthday_reminders">Verjaardagsherinneringen</string>
+    <string name="birthday_reminders_empty_title">Nog geen herinneringen</string>
+    <string name="birthday_reminders_empty_body">Voeg een herinnering toe om vóór een verjaardag een melding te krijgen.</string>
+    <string name="birthday_reminder_add">Herinnering toevoegen</string>
+    <string name="birthday_reminder_days_before_label">Dagen vóór de verjaardag</string>
+    <string name="birthday_reminder_days_before_invalid">Voer een getal van 0 tot 365 in.</string>
+    <string name="birthday_reminder_duplicate">Deze herinnering bestaat al.</string>
+    <string name="birthday_reminder_time_label">Tijd</string>
+    <plurals name="birthday_reminder_days_before">
+        <item quantity="one">%1$d dag eerder</item>
+        <item quantity="other">%1$d dagen eerder</item>
+    </plurals>
+    <string name="birthday_reminder_on_the_day">Op de dag zelf</string>
+    <string name="birthday_reminder_remove">Herinnering verwijderen</string>
+    <string name="birthday_reminder_notifications_on">Meldingen zijn toegestaan</string>
+    <string name="birthday_reminder_notifications_off">Meldingen staan uit, dus herinneringen kunnen niet worden getoond.</string>
+    <string name="birthday_reminder_allow_notifications">Meldingen toestaan</string>
+    <string name="birthday_reminder_notification_settings">Meldingsinstellingen</string>
+    <string name="birthday_reminder_exact_on">Exacte tijd is toegestaan</string>
+    <string name="birthday_reminder_exact_off">Zonder exacte tijd kunnen herinneringen later aankomen.</string>
+    <string name="birthday_reminder_allow_exact">Exacte tijd toestaan</string>
+    <string name="birthday_reminder_failed">Een herinnering kon niet worden getoond.</string>
 </resources>
