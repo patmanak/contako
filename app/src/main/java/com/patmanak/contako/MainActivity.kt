@@ -46,6 +46,7 @@ import com.patmanak.contako.ui.locale.AndroidLanguagePreferenceStore
 import com.patmanak.contako.ui.theme.ContakoTheme
 import com.patmanak.contako.ui.theme.resolveDarkTheme
 import com.patmanak.contako.android.account.ContakoAndroidAccountContract
+import com.patmanak.contako.android.shortcuts.FavoriteShortcutIntent
 import com.patmanak.contako.data.sync.AuthenticatedSyncLifecycle
 
 class MainActivity : ComponentActivity() {
@@ -53,6 +54,7 @@ class MainActivity : ComponentActivity() {
     private var contactsPermissionRequested = false
     private val contactsPermissionGranted = MutableStateFlow(false)
     private val openSyncRequested = MutableStateFlow(false)
+    private val openFavoriteRequested = MutableStateFlow<String?>(null)
     private val contactsPermissionAction = MutableStateFlow(ContactsPermissionAction.REQUEST)
     private lateinit var authenticatedSyncLifecycle: AuthenticatedSyncLifecycle
     private var protectedStorageAvailable by mutableStateOf(false)
@@ -65,6 +67,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         openSyncRequested.value = savedInstanceState?.getBoolean("open-sync-requested")
             ?: (intent?.action == com.patmanak.contako.android.sync.AndroidSyncActionNotifier.OPEN_SYNC_ACTION)
+        openFavoriteRequested.value = if (savedInstanceState == null) FavoriteShortcutIntent.read(intent)
+            else savedInstanceState.getString(PENDING_FAVORITE)
         contactsPermissionRequested = savedInstanceState?.getBoolean(CONTACTS_PERMISSION_REQUESTED_KEY) == true
         refreshContactsPermissionState()
         val contakoApplication = application as ContakoApplication
@@ -167,6 +171,15 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val openSync by openSyncRequested.collectAsState()
+                val favoriteToken by openFavoriteRequested.collectAsState()
+                LaunchedEffect(favoriteToken, authenticationState.destination, mutationAccess) {
+                    val token = favoriteToken ?: return@LaunchedEffect
+                    if (authenticationState.destination == AuthenticationDestination.RESTORING) return@LaunchedEffect
+                    if (authenticationState.destination == AuthenticationDestination.READY && !mutationAccess.blocked) {
+                        application.favoriteShortcuts.open(token, mutationAccess.generation, contactsViewModel::openFavoriteShortcut)
+                    }
+                    if (openFavoriteRequested.value == token) openFavoriteRequested.value = null
+                }
                 LaunchedEffect(openSync, authenticationState.destination) {
                     if (openSync && authenticationState.destination == AuthenticationDestination.READY) {
                         contactsViewModel.selectDestination(com.patmanak.contako.ui.RootDestination.SYNC)
@@ -263,6 +276,7 @@ class MainActivity : ComponentActivity() {
     private fun startVisibleRuntime() {
         protectedStorageAvailable = (application as ContakoApplication).startProtectedRuntime()
         if (!protectedStorageAvailable) return
+        (application as ContakoApplication).favoriteShortcuts.onForeground()
         (application as ContakoApplication).refreshSyncNotification()
         (application as ContakoApplication).syncSchedulingPolicy.onForegroundChanged(true)
         refreshContactsPermissionState()
@@ -276,12 +290,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("open-sync-requested", openSyncRequested.value)
+        outState.putString(PENDING_FAVORITE, openFavoriteRequested.value)
         outState.putBoolean(CONTACTS_PERMISSION_REQUESTED_KEY, contactsPermissionRequested)
         super.onSaveInstanceState(outState)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        openFavoriteRequested.value = FavoriteShortcutIntent.read(intent)
+        if (openFavoriteRequested.value != null) openSyncRequested.value = false
         if (intent.action == com.patmanak.contako.android.sync.AndroidSyncActionNotifier.OPEN_SYNC_ACTION) {
             openSyncRequested.value = true
         }
@@ -311,5 +328,6 @@ class MainActivity : ComponentActivity() {
     private companion object {
         val CONTACTS_PERMISSIONS = arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
         const val CONTACTS_PERMISSION_REQUESTED_KEY = "contacts-permission-requested"
+        const val PENDING_FAVORITE = "pending-favorite-token"
     }
 }

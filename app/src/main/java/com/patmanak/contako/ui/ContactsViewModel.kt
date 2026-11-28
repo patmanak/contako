@@ -437,6 +437,7 @@ class ContactsViewModel(
     private val groupDeletionStatus = MutableStateFlow(DeletionStatus())
     private val showAccountMenu = MutableStateFlow(false)
     private val showUnsavedConfirmation = MutableStateFlow(false)
+    private var pendingShortcut: String? = null
     private val showRepairConfirmation = MutableStateFlow(false)
     private val directoryFilter = MutableStateFlow(DirectoryFilter())
     private val directoryFilterDraft = MutableStateFlow(DirectoryFilter())
@@ -671,6 +672,7 @@ class ContactsViewModel(
     }
 
     private fun clearAccountDrafts() {
+        pendingShortcut = null
         directoryFilter.value = DirectoryFilter()
         directoryFilterDraft.value = DirectoryFilter()
         showDirectoryFilters.value = false
@@ -748,6 +750,12 @@ class ContactsViewModel(
     fun selectContact(contact: CanonicalContact) {
         navigationStore.selectItem(contact.id)
         navigation.value = navigationStore.snapshot()
+    }
+
+    internal fun openFavoriteShortcut(contactId: String) {
+        if (!acceptsMutation() || contactEditor.value?.saving == true || groupEditor.value?.saving == true) return
+        pendingShortcut = contactId
+        requestEditorDismiss()
     }
 
     fun selectGroup(group: ContactGroup) {
@@ -876,18 +884,33 @@ class ContactsViewModel(
         }
     }
 
-    fun keepEditing() { showUnsavedConfirmation.value = false }
+    fun keepEditing() {
+        pendingShortcut = null
+        showUnsavedConfirmation.value = false
+    }
 
     fun discardEditor() {
         showUnsavedConfirmation.value = false
         contactEditor.value = null
         groupEditor.value = null
+        val shortcut = pendingShortcut ?: return
+        pendingShortcut = null
+        if (!acceptsMutation()) return
+        pendingContactDeletion.value = null
+        pendingGroupDeletion.value = null
+        dismissAccountMenu()
+        dismissDirectoryFilters()
+        dismissFieldCompatibility()
+        dismissContactSyncDetail()
+        navigationStore.select(RootDestination.CONTACTS)
+        navigationStore.selectItem(shortcut)
+        navigation.value = navigationStore.snapshot()
     }
 
     fun handleBack(): Boolean = when {
         mutableFieldCompatibility.value != null -> { dismissFieldCompatibility(); true }
         showDirectoryFilters.value -> { dismissDirectoryFilters(); true }
-        showUnsavedConfirmation.value -> { showUnsavedConfirmation.value = false; true }
+        showUnsavedConfirmation.value -> { keepEditing(); true }
         pendingContactDeletion.value != null -> { pendingContactDeletion.value = null; true }
         pendingGroupDeletion.value != null -> { pendingGroupDeletion.value = null; true }
         showAccountMenu.value -> { showAccountMenu.value = false; true }

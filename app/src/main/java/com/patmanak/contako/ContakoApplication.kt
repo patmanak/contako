@@ -18,6 +18,9 @@ import com.patmanak.contako.data.sync.AndroidExistingContactPlanRepairObserver
 import com.patmanak.contako.data.sync.AndroidExistingContactPlanRepairReason
 
 import android.app.Application
+import com.patmanak.contako.android.shortcuts.FavoriteContactShortcuts
+import com.patmanak.contako.android.shortcuts.FavoriteShortcutBindings
+import com.patmanak.contako.android.shortcuts.FrameworkFavoriteShortcuts
 import com.patmanak.contako.android.sync.AndroidAccountSyncRunnerResolver
 import com.patmanak.contako.android.sync.ContakoSyncAdapterRuntime
 import com.patmanak.contako.android.account.completeAccountRemoval
@@ -82,6 +85,17 @@ class ContakoApplication : Application(), ContakoSyncAdapterRuntime, ContakoAcco
         RoomContactRepository(database)
     }
 
+    internal val favoriteShortcuts: FavoriteContactShortcuts by lazy {
+        FavoriteContactShortcuts(database, protonGateCRuntime.accountScope.value, contactMutationAdmission,
+            readyOwner = {
+                protonGateCRuntime.readyOwnerUserId()?.id?.takeIf { it == protonGateCRuntime.localOwnerIdentity() }
+            },
+            bindings = FavoriteShortcutBindings(getSharedPreferences("favorite-shortcut-tokens", MODE_PRIVATE)),
+            launcher = FrameworkFavoriteShortcuts(this),
+            fallbackLabel = getString(R.string.contact_detail_title),
+            invalidateSharedFiles = { com.patmanak.contako.data.transfer.ContactShareFiles.clear(this) })
+    }
+
     internal val themePreferences: ThemePreferenceBoundary by lazy {
         AndroidThemePreferenceStore(this)
     }
@@ -122,7 +136,10 @@ class ContakoApplication : Application(), ContakoSyncAdapterRuntime, ContakoAcco
         composeProductionSharedSyncRuntime(
             this,
             database,
-            productionSyncDependencies(protonGateCRuntime),
+            productionSyncDependencies(protonGateCRuntime).copy(releaseOwnerAfterLocalDataCleared = {
+                favoriteShortcuts.releaseOwner()
+                protonGateCRuntime.releaseOwnerAfterLocalDataCleared()
+            }),
             stopScheduling = syncSchedulingPolicy::close,
             syncRunnerObserver = object : com.patmanak.contako.domain.sync.SyncRunnerObserver {
                 override fun onRequest(trigger: SyncTrigger, scope: com.patmanak.contako.domain.sync.SyncScope,
@@ -277,7 +294,10 @@ class ContakoApplication : Application(), ContakoSyncAdapterRuntime, ContakoAcco
     private fun initializeProtectedRuntime() {
         // Instantiate the guarded runtime before starting scheduling or asynchronous observers.
         val runtime = protonGateCRuntime
-        if (!instrumentationStartupSuppressed) syncSchedulingPolicy.initialize()
+        if (!instrumentationStartupSuppressed) {
+            syncSchedulingPolicy.initialize()
+            favoriteShortcuts.start(applicationScope, runtime.sessionRevision)
+        }
         if (BuildConfig.SANITIZED_DIAGNOSTICS || BuildConfig.SYNC_DIAGNOSTICS) applicationScope.launch {
             RoomSyncStatusStore(database).observe(runtime.accountScope.value)
                 .catch { /* Optional diagnostics MUST NOT terminate the application on a Room read failure. */ }

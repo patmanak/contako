@@ -55,6 +55,30 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ContactsViewModelTest {
+    @Test fun shortcutWaitsForDiscardAndKeepEditingCancelsTheNavigation() = runTest(dispatcher) {
+        val first = contact("original", "Original", "email", "one@example.test")
+        val favorite = contact("favorite", "Star", "email", "two@example.test").copy(isFavorite = true)
+        val model = ContactsViewModel(FakeRepository(listOf(first, favorite)), directoryDispatcher = dispatcher)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.uiState.collect {} }
+        runCurrent()
+        model.selectContact(first)
+        model.editContact(first)
+        runCurrent()
+        model.updateContactEditor(requireNotNull(model.uiState.value.contactEditor).copy(displayName = "Unsaved"))
+        model.openFavoriteShortcut(favorite.id)
+        runCurrent()
+        assertTrue(model.uiState.value.showUnsavedConfirmation)
+        model.keepEditing()
+        runCurrent()
+        assertEquals("Unsaved", model.uiState.value.contactEditor?.displayName)
+        assertEquals(first.id, model.uiState.value.navigation.current.selectedId)
+        model.openFavoriteShortcut(favorite.id)
+        model.discardEditor()
+        runCurrent()
+        assertNull(model.uiState.value.contactEditor)
+        assertEquals(favorite.id, model.uiState.value.navigation.current.selectedId)
+    }
+
     @Test fun favoriteCanBeRemovedThroughAnExistingContactEditorWithoutLosingOtherValues() = runTest(dispatcher) {
         val original = contact("favorite", "Fixture", "email", "fixture@example.test").copy(isFavorite = true)
         val repository = FakeRepository(listOf(original))

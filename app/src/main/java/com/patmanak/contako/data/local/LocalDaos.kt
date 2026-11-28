@@ -44,6 +44,19 @@ internal data class BlockedSyncItemRecord(
 
 @Dao
 internal interface ContactDao {
+    @Query("""SELECT id, substr(sort_name, 1, 48) AS label FROM contacts
+        WHERE account_id = :accountId AND is_deleted = 0 AND is_favorite = 1
+        ORDER BY sort_name COLLATE NOCASE, id LIMIT :limit""")
+    suspend fun favoriteShortcuts(accountId: String, limit: Int): List<FavoriteShortcutContact>
+
+    @Query("""SELECT id, substr(sort_name, 1, 48) AS label FROM contacts
+        WHERE account_id = :accountId AND is_deleted = 0 AND is_favorite = 1 AND id IN (:contactIds)""")
+    suspend fun pinnedFavoriteShortcuts(accountId: String, contactIds: List<String>): List<FavoriteShortcutContact>
+
+    @Query("""SELECT EXISTS(SELECT 1 FROM contacts WHERE account_id = :accountId AND id = :contactId
+        AND is_deleted = 0 AND is_favorite = 1)""")
+    suspend fun isShortcutFavorite(accountId: String, contactId: String): Boolean
+
     @Query("""
         SELECT c.display_name AS displayName, trim(c.first_name || ' ' || c.last_name) AS fullName,
                v.kind, v.value
