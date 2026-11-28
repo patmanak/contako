@@ -543,14 +543,13 @@ internal class CanonicalAndroidContactMapper(
         val company = row.components[AndroidComponent.COMPANY].orEmpty()
         val department = row.components[AndroidComponent.DEPARTMENT].orEmpty()
         val existingOrganization = values.firstOrNull { it.id == organizationId }
-        val organizationChanged = baseline == null || company != baseline.components[AndroidComponent.COMPANY].orEmpty() ||
-            department != baseline.components[AndroidComponent.DEPARTMENT].orEmpty()
-        if (organizationChanged) {
-            val organization = existingOrganization ?: ContactValue(organizationId, ContactValueKind.ORGANIZATION, "",
+        val companyChanged = baseline == null || company != baseline.components[AndroidComponent.COMPANY].orEmpty()
+        val departmentChanged = baseline == null || department != baseline.components[AndroidComponent.DEPARTMENT].orEmpty()
+        if (companyChanged || departmentChanged) {
+            var updated = existingOrganization ?: ContactValue(organizationId, ContactValueKind.ORGANIZATION, "",
                 order = row.order, isPrimary = true)
-            val updated = OrganizationPolicy.updateComponent(
-                OrganizationPolicy.updateComponent(organization, OrganizationPolicy.COMPANY, company),
-                OrganizationPolicy.DEPARTMENT, department)
+            if (companyChanged) updated = OrganizationPolicy.updateComponent(updated, OrganizationPolicy.COMPANY, company)
+            if (departmentChanged) updated = OrganizationPolicy.updateComponent(updated, OrganizationPolicy.DEPARTMENT, department)
             values = if (updated.value.isNotBlank()) values.replaceOrAdd(updated)
                 else values.filterNot { it.id == organizationId }
         }
@@ -585,20 +584,13 @@ internal class CanonicalAndroidContactMapper(
         component: AndroidComponent,
         kind: ContactValueKind,
     ): List<ContactValue> {
+        val text = row.components[component].orEmpty()
+        if (baseline != null && text == baseline.components[component].orEmpty()) return current
         val existingId = row.linkedCanonicalValueIds[role] ?: baseline?.linkedCanonicalValueIds?.get(role)
         val id = existingId ?: reservedId(contact, role.name.lowercase(Locale.ROOT))
-        val text = row.components[component].orEmpty()
         val existing = current.firstOrNull { it.id == id }
         return if (text.isBlank()) current.filterNot { it.id == id } else current.replaceOrAdd(
-            ContactValue(
-                id = id,
-                kind = kind,
-                value = text,
-                order = existing?.order ?: row.order,
-                isPrimary = existing?.isPrimary ?: true,
-                metadata = existing?.metadata.orEmpty(),
-                preservationKey = existing?.preservationKey,
-            ),
+            existing?.copy(value = text) ?: ContactValue(id, kind, text, order = row.order, isPrimary = true),
         )
     }
 
@@ -613,24 +605,11 @@ internal class CanonicalAndroidContactMapper(
             baseline.customLabel != row.customLabel
         val type = canonicalType(existing, row, typeChanged)
         val components = if (row.kind == AndroidRowKind.POSTAL_ADDRESS) {
-            val observed = mapOf(
-                PostalAddressPolicy.PO_BOX to row.components[AndroidComponent.PO_BOX].orEmpty(),
-                PostalAddressPolicy.EXTENDED to row.components[AndroidComponent.EXTENDED_ADDRESS].orEmpty(),
-                PostalAddressPolicy.STREET to row.components[AndroidComponent.STREET].orEmpty(),
-                PostalAddressPolicy.LOCALITY to row.components[AndroidComponent.LOCALITY].orEmpty(),
-                PostalAddressPolicy.REGION to row.components[AndroidComponent.REGION].orEmpty(),
-                PostalAddressPolicy.POSTAL_CODE to row.components[AndroidComponent.POSTCODE].orEmpty(),
-                PostalAddressPolicy.COUNTRY to row.components[AndroidComponent.COUNTRY].orEmpty(),
-            )
-            val normalizedObserved = if (
-                observed.values.none(String::isNotBlank) && row.value.isNotBlank()
-            ) {
-                observed + (PostalAddressPolicy.STREET to row.value)
-            } else {
-                observed
-            }
-            existing?.components.orEmpty() + normalizedObserved
+            val previous = baseline?.postalComponents()
+            val edits = row.postalComponents().filter { (key, value) -> previous?.get(key) != value }
+            existing?.let(PostalAddressPolicy::normalize)?.components.orEmpty() + edits
         } else existing?.components.orEmpty()
+        val photoChanged = baseline == null || baseline.binaryReference != row.binaryReference
         val replacement = ContactValue(
             id = row.identity.canonicalValueId,
             kind = kind,
@@ -638,16 +617,17 @@ internal class CanonicalAndroidContactMapper(
             // empty generic text slot. Canonical/Proton PHOTO values are the data URI itself, so
             // copying row.value here produced an empty image that failed validation before upload.
             value = when (kind) {
-                ContactValueKind.PHOTO -> row.binaryReference ?: existing?.value.orEmpty()
+                ContactValueKind.PHOTO -> if (photoChanged) row.binaryReference ?: existing?.value.orEmpty()
+                    else existing?.value.orEmpty()
                 ContactValueKind.POSTAL_ADDRESS -> PostalAddressPolicy.formattedValue(components)
-                else -> row.value
+                else -> if (baseline != null && baseline.value == row.value && existing != null) existing.value else row.value
             },
             label = type.first,
             order = existing?.order ?: row.order,
             isPrimary = existing?.isPrimary ?: row.isPrimary || row.isSuperPrimary,
             components = components,
             metadata = type.second,
-            binaryReference = row.binaryReference ?: existing?.binaryReference,
+            binaryReference = if (photoChanged) row.binaryReference ?: existing?.binaryReference else existing?.binaryReference,
             preservationKey = existing?.preservationKey,
         )
         return contact.copy(values = contact.values.replaceOrAdd(replacement))

@@ -235,6 +235,42 @@ class CanonicalAndroidContactMapperTest {
     }
 
     @Test
+    fun `native label department and city edits preserve independent canonical changes`() {
+        fun fixture(number: String, company: String, title: String, street: String) = contact(values = listOf(
+            value("tel", ContactValueKind.PHONE, number, label = "home"),
+            value("org", ContactValueKind.ORGANIZATION, company, components = mapOf("company" to company, "department" to "Sales")),
+            value("title", ContactValueKind.TITLE, title),
+            value("addr", ContactValueKind.POSTAL_ADDRESS, "$street, Paris",
+                components = mapOf("street" to street, "locality" to "Paris", "private" to "retained")),
+        ))
+        val old = fixture("111", "A", "Junior", "Old street")
+        val current = fixture("222", "B", "Senior", "New street")
+        val before = mapper.project(old).withProviderIds()
+        val edited = before.copy(rows = before.rows.map { row -> when (row.kind) {
+            AndroidRowKind.PHONE -> row.copy(semanticType = AndroidSemanticType.WORK)
+            AndroidRowKind.ORGANIZATION -> row.copy(components = row.components + (AndroidComponent.DEPARTMENT to "Legal"))
+            AndroidRowKind.POSTAL_ADDRESS -> row.copy(components = row.components + (AndroidComponent.LOCALITY to "Lyon"))
+            else -> row
+        } })
+        assertFalse(hasConcurrentAndroidFieldEdit(before, edited, mapper.project(current)))
+        val merged = mapper.applyControlledDelta(current, before, edited).contact
+        val values = merged.values.associateBy { it.id }
+        assertEquals("222", values.getValue("tel").value)
+        assertEquals("WORK", values.getValue("tel").label)
+        assertEquals("B", values.getValue("org").components["company"])
+        assertEquals("Legal", values.getValue("org").components["department"])
+        assertEquals("Senior", values.getValue("title").value)
+        assertEquals("New street, Lyon", values.getValue("addr").value)
+        assertEquals("retained", values.getValue("addr").components["private"])
+        assertFalse(mapper.applyControlledDelta(merged, edited, edited).hasChanges)
+
+        val differentNumber = edited.copy(rows = edited.rows.replace(edited.row(AndroidRowKind.PHONE).copy(value = "333")))
+        assertTrue(hasConcurrentAndroidFieldEdit(before, differentNumber, mapper.project(current)))
+        val sameNumber = edited.copy(rows = edited.rows.replace(edited.row(AndroidRowKind.PHONE).copy(value = "222")))
+        assertFalse(hasConcurrentAndroidFieldEdit(before, sameNumber, mapper.project(current)))
+    }
+
+    @Test
     fun `formatted-only Android postal edit is retained as a legacy street`() {
         val canonical = contact(
             values = listOf(

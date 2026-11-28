@@ -22,6 +22,7 @@ import com.patmanak.contako.data.android.mapping.AndroidTrustedGroupBinding
 import com.patmanak.contako.data.android.mapping.AndroidContactSnapshot
 import com.patmanak.contako.data.android.mapping.AndroidRowKind
 import com.patmanak.contako.data.android.mapping.CanonicalAndroidContactMapper
+import com.patmanak.contako.data.android.mapping.hasConcurrentAndroidFieldEdit
 import com.patmanak.contako.data.android.provider.AndroidContactsProviderWriter
 import com.patmanak.contako.data.android.provider.AndroidDurablePhotoCapture
 import com.patmanak.contako.data.android.provider.AndroidExpectedSourceIdentity
@@ -131,6 +132,7 @@ internal enum class AndroidExistingContactPlanRepairReason {
     CONTACT_BASELINE_PHOTO_SOURCE_DIGEST_MISMATCH,
     CONTACT_BASELINE_PHOTO_READBACK_MISMATCH,
     CONTACT_BASELINE_VALUES_DIFFER,
+    CONTACT_FIELD_CHANGED_ON_BOTH_SIDES,
     CONTACT_BASELINE_MEMBERSHIPS_DIFFER,
     MEMBERSHIP_LEDGER_MISSING,
     GROUP_LEDGER_BINDING_INCOMPLETE,
@@ -189,6 +191,7 @@ internal fun isContactLocalPlanFailure(
         AndroidExistingContactPlanRepairReason.UNSUPPORTED_PROVIDER_VENDOR_MIME,
         AndroidExistingContactPlanRepairReason.UNSUPPORTED_PROVIDER_MULTIPLE_FAMILIES,
         AndroidExistingContactPlanRepairReason.CONTACT_BASELINE_VALUES_DIFFER,
+        AndroidExistingContactPlanRepairReason.CONTACT_FIELD_CHANGED_ON_BOTH_SIDES,
         AndroidExistingContactPlanRepairReason.CONTACT_BASELINE_NO_PHOTO_RECOVERY,
         AndroidExistingContactPlanRepairReason.CONTACT_BASELINE_PHOTO_JOURNAL_MISSING,
         AndroidExistingContactPlanRepairReason.CONTACT_BASELINE_PHOTO_RECOVERY_STATE_MISMATCH,
@@ -702,6 +705,12 @@ internal class ProductionAndroidContactObservationCoordinator(
             val favoriteBaseline = if (!baseline.hasFavoriteObservation && snapshot.isFavorite &&
                 database.hasPendingSignedFavoriteRemoval(canonical)
             ) baseline.copy(isFavorite = true, hasFavoriteObservation = true) else baseline
+            val desired = recoveryDesired ?: mapper.project(canonical)
+            val hasNewCanonicalProjection = entity.pendingProjectionFingerprint != null ||
+                entity.canonicalProjectionFingerprint != mapper.fingerprint(desired).sha256Hex
+            if (hasNewCanonicalProjection &&
+                hasConcurrentAndroidFieldEdit(favoriteBaseline, snapshot, desired)
+            ) return@withTransaction planRepair(AndroidExistingContactPlanRepairReason.CONTACT_FIELD_CHANGED_ON_BOTH_SIDES)
             val delta = mapper.applyControlledDelta(canonical, favoriteBaseline, snapshot)
             val previousPreferredEmail = CanonicalPrimaryValuePolicy.preferredEmail(canonical)?.id
             val preferredEmail = CanonicalPrimaryValuePolicy.preferredEmail(delta.contact)?.id
