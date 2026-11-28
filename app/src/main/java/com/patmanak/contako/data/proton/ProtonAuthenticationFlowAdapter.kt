@@ -58,7 +58,10 @@ internal class ProtonAuthenticationFlowAdapter(
         val gatewayCode = code.toGatewaySecretOrFailure()
             ?: return AuthenticationStep.Failure(AuthenticationFailure.TRY_AGAIN)
         return try {
-            authentication.submitSecondFactor(account, gatewayCode).toStep()
+            val outcome = authentication.submitSecondFactor(account, gatewayCode)
+            if (outcome is GatewayOutcome.Failure && outcome.category == GatewayFailureCategory.AUTHENTICATION_REQUIRED)
+                AuthenticationStep.SignIn
+            else outcome.toStep()
         } finally {
             gatewayCode.close()
         }

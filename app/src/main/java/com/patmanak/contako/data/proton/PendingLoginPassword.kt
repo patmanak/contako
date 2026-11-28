@@ -31,14 +31,16 @@ internal class PendingLoginPassword(
 
     @Synchronized
     fun take(session: SessionId): OperationSecret? {
-        val retained = value
+        val retained = value?.takeIf { it.first == session } ?: return null
         value = null
         expiry?.cancel()
         expiry = null
-        return if (retained?.first == session) retained.second else {
-            retained?.second?.close()
-            null
-        }
+        return retained.second
+    }
+
+    @Synchronized
+    fun clear(session: SessionId) {
+        if (value?.first == session) clear()
     }
 
     @Synchronized

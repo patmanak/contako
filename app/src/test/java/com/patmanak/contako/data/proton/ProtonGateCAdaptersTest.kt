@@ -557,7 +557,11 @@ class ProtonGateCAdaptersTest {
     @Test
     fun oversizedSecondFactorCodeIsRejectedBeforeImmutableStringCreation() = runTest {
         val core = FakeCore()
-        val sessions = FakeSessions().apply { currentSession = SESSION_ID }
+        val sessions = FakeSessions().apply {
+            currentSession = SESSION_ID
+            currentUser = USER_ID
+            storedState = GateCStoredSessionState.SECOND_FACTOR_REQUIRED
+        }
         val source = CharArray(129) { '1' }
 
         val outcome = ProtonCoreAuthenticationAdapter(account, core, sessions)
@@ -629,7 +633,7 @@ class ProtonGateCAdaptersTest {
         assertEquals(1, sessions.clearCalls)
         assertEquals(GateCStoredSessionState.ABSENT, sessions.storedState)
         assertTrue(core.revokedSessions.isEmpty())
-        assertEquals(listOf(USER_ID), core.lockedUsers)
+        assertEquals(USER_ID, sessions.lastClearedUser)
     }
 
     @Test
@@ -1088,11 +1092,22 @@ class ProtonGateCAdaptersTest {
             persisted += sessionInfo
             currentUser = sessionInfo.userId
             currentSession = sessionInfo.sessionId
+            if (sessionInfo.secondFactor is SecondFactor.Enabled) storedState = GateCStoredSessionState.SECOND_FACTOR_REQUIRED
             persistFailure?.let { throw it }
         }
 
+        override suspend fun secondFactorSession(): GateCSessionRef? {
+            val id = currentSessionId() ?: return null
+            val user = currentUserId() ?: return null
+            return GateCSessionRef(user, id).takeIf { storedState == GateCStoredSessionState.SECOND_FACTOR_REQUIRED }
+        }
+
+        override suspend fun rejectSecondFactorSession(attempt: GateCSessionRef) {
+            if (attempt == secondFactorSession()) clearLocal(attempt.userId)
+        }
+
         override suspend fun completeSecondFactor(
-            sessionId: SessionId,
+            attempt: GateCSessionRef,
             scopes: List<String>,
         ): GateCStoredSessionState {
             completedScopes = scopes
@@ -1100,7 +1115,7 @@ class ProtonGateCAdaptersTest {
             return storedState
         }
 
-        override suspend fun activate(userId: UserId) {
+        override suspend fun activate(userId: UserId, expectedSessionId: SessionId?) {
             activatedUsers += userId
             activateFailure?.let { throw it }
             storedState = GateCStoredSessionState.READY

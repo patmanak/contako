@@ -320,59 +320,57 @@ internal class ProtonCoreAuthenticationAdapter(
             code.close()
             return GatewayOutcome.Failure(GatewayFailureCategory.AUTHENTICATION_REQUIRED)
         }
+        var attempt: GateCSessionRef? = null
         return try {
-            var attemptedSessionId: SessionId? = null
-            val outcome = executeSanitized {
-                val sessionId = sessions.currentSessionId()
+            executeSanitized {
+                val pending = sessions.secondFactorSession()
                     ?: return@executeSanitized GatewayOutcome.Failure(GatewayFailureCategory.AUTHENTICATION_REQUIRED)
-                attemptedSessionId = sessionId
-                val storedState = code.consumeSuspend { chars ->
-                    if (chars.size > MAX_SECOND_FACTOR_CODE_CHARS) return@consumeSuspend null
-                    val scopeInfo = core.secondFactor(sessionId, String(chars))
-                    sessions.completeSecondFactor(sessionId, scopeInfo.scopes)
-                } ?: return@executeSanitized GatewayOutcome.Failure(GatewayFailureCategory.VALIDATION_REJECTED)
-                when (storedState) {
-                    GateCStoredSessionState.MAILBOX_PASSWORD_REQUIRED -> {
-                        pendingLoginPassword.clear()
-                        GatewayOutcome.Success(AuthenticationState.MailboxPasswordRequired)
+                attempt = pending
+                val result = executeSanitized { completeSecondFactor(pending, code) }
+                when {
+                    result !is GatewayOutcome.Failure -> result
+                    result.category == GatewayFailureCategory.AUTHENTICATION_REQUIRED ||
+                        result.category == GatewayFailureCategory.SIGN_IN_RESTRICTED -> {
+                        pendingLoginPassword.clear(pending.sessionId)
+                        sessions.rejectSecondFactorSession(pending)
+                        result
                     }
-                    GateCStoredSessionState.KEY_UNLOCK_REQUIRED -> {
-                        val userId = sessions.currentUserId()
-                        val retained = pendingLoginPassword.take(sessionId)
-                        if (retained == null || userId == null) {
-                            retained?.close()
-                            GatewayOutcome.Success(AuthenticationState.KeyUnlockRequired)
-                        } else retained.consumeSuspend { chars -> unlockAfterLogin(userId, chars) }
+                    // Core may return the original rejected proof after its token refresh invalidated the session.
+                    result.category == GatewayFailureCategory.VALIDATION_REJECTED && sessions.secondFactorSession() != pending -> {
+                        pendingLoginPassword.clear(pending.sessionId)
+                        GatewayOutcome.Failure(GatewayFailureCategory.AUTHENTICATION_REQUIRED)
                     }
-                    GateCStoredSessionState.ABSENT,
-                    GateCStoredSessionState.SECOND_FACTOR_REQUIRED,
-                    GateCStoredSessionState.READY,
-                    -> error("Unexpected post-second-factor session state")
+                    else -> result
                 }
             }
-            if (outcome is GatewayOutcome.Failure &&
-                (outcome.category == GatewayFailureCategory.AUTHENTICATION_REQUIRED ||
-                    outcome.category == GatewayFailureCategory.SIGN_IN_RESTRICTED) &&
-                attemptedSessionId != null
-            ) {
-                pendingLoginPassword.clear()
-                val userId = tryOrNull { sessions.currentUserId() }
-                val cleanupFailure = cleanupGateCSession(
-                    core,
-                    sessions,
-                    userId,
-                    attemptedSessionId,
-                    revokeRemote = false,
-                )
-                if (cleanupFailure != null) GatewayOutcome.Failure(cleanupFailure) else outcome
-            } else {
-                outcome
-            }
         } catch (cancellation: CancellationException) {
-            pendingLoginPassword.clear()
+            attempt?.let { pendingLoginPassword.clear(it.sessionId) }
             throw cancellation
         } finally {
             code.close()
+        }
+    }
+
+    private suspend fun completeSecondFactor(attempt: GateCSessionRef, code: OperationSecret): GatewayOutcome<AuthenticationState> {
+        val sessionId = attempt.sessionId
+        val state = code.consumeSuspend { chars ->
+            if (chars.size > MAX_SECOND_FACTOR_CODE_CHARS) return@consumeSuspend null
+            val scopes = core.secondFactor(sessionId, String(chars)).scopes
+            sessions.completeSecondFactor(attempt, scopes)
+        } ?: return GatewayOutcome.Failure(GatewayFailureCategory.VALIDATION_REJECTED)
+        return when (state) {
+            GateCStoredSessionState.ABSENT -> GatewayOutcome.Failure(GatewayFailureCategory.AUTHENTICATION_REQUIRED)
+            GateCStoredSessionState.MAILBOX_PASSWORD_REQUIRED -> {
+                pendingLoginPassword.clear(sessionId)
+                GatewayOutcome.Success(AuthenticationState.MailboxPasswordRequired)
+            }
+            GateCStoredSessionState.KEY_UNLOCK_REQUIRED -> {
+                val retained = pendingLoginPassword.take(sessionId)
+                    ?: return GatewayOutcome.Success(AuthenticationState.KeyUnlockRequired)
+                retained.consumeSuspend { unlockAfterLogin(attempt, it) }
+            }
+            GateCStoredSessionState.SECOND_FACTOR_REQUIRED, GateCStoredSessionState.READY ->
+                error("Unexpected post-second-factor session state")
         }
     }
 
@@ -426,20 +424,20 @@ internal class ProtonCoreAuthenticationAdapter(
         if (sessionInfo.isTwoPassModeNeeded) {
             return GatewayOutcome.Success(AuthenticationState.MailboxPasswordRequired)
         }
-        return unlockAfterLogin(sessionInfo.userId, passwordChars)
+        return unlockAfterLogin(GateCSessionRef(sessionInfo.userId, sessionInfo.sessionId), passwordChars)
     }
 
-    private suspend fun unlockAfterLogin(userId: UserId, passwordChars: CharArray): GatewayOutcome<AuthenticationState> {
+    private suspend fun unlockAfterLogin(attempt: GateCSessionRef, passwordChars: CharArray): GatewayOutcome<AuthenticationState> {
         val unlockPassword = passwordChars.toUtf8Bytes()
         val unlockResult = try {
             emitGateCAuthPhase(diagnostic, GateCAuthPhase.UNLOCK)
-            core.unlock(userId, unlockPassword)
+            core.unlock(attempt.userId, unlockPassword)
         } finally {
             unlockPassword.fill(0)
         }
         return when (unlockResult) {
             UserManager.UnlockResult.Success -> {
-                sessions.activate(userId)
+                sessions.activate(attempt.userId, attempt.sessionId)
                 GatewayOutcome.Success(AuthenticationState.Ready)
             }
             is UserManager.UnlockResult.Error -> GatewayOutcome.Success(AuthenticationState.KeyUnlockRequired)
@@ -1054,6 +1052,7 @@ private fun classifyGateCFailure(error: Throwable): GatewayFailureCategory =
             is ApiResult.Error.Connection -> GatewayFailureCategory.NETWORK_UNAVAILABLE
             is ApiResult.Error.Http -> apiError.toAuthenticationFailureCategory()
         }
+        is ProtonAuthenticationRequired -> GatewayFailureCategory.AUTHENTICATION_REQUIRED
         is LocalAccountOwnerMismatch -> GatewayFailureCategory.ACCOUNT_ALREADY_CONNECTED
         is IOException -> GatewayFailureCategory.NETWORK_UNAVAILABLE
         else -> GatewayFailureCategory.UNKNOWN

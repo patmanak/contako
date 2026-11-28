@@ -73,8 +73,10 @@ internal interface GateCSessionLifecycle {
     suspend fun beginLoginAttempt(): Boolean
     suspend fun endLoginAttempt()
     suspend fun persistLogin(sessionInfo: SessionInfo)
-    suspend fun completeSecondFactor(sessionId: SessionId, scopes: List<String>): GateCStoredSessionState
-    suspend fun activate(userId: UserId)
+    suspend fun secondFactorSession(): GateCSessionRef?
+    suspend fun completeSecondFactor(attempt: GateCSessionRef, scopes: List<String>): GateCStoredSessionState
+    suspend fun rejectSecondFactorSession(attempt: GateCSessionRef)
+    suspend fun activate(userId: UserId, expectedSessionId: SessionId? = null)
     suspend fun state(): GateCStoredSessionState
     suspend fun currentUserId(): UserId?
 
@@ -202,23 +204,48 @@ internal class ProtonCoreSessionCoordinator(
         publishSessionChanged()
     }
 
-    override suspend fun completeSecondFactor(
-        sessionId: SessionId,
-        scopes: List<String>,
-    ): GateCStoredSessionState {
-        sessionStateLock.withLock {
-            if (sessionId.id in invalidatedSessionIds) return GateCStoredSessionState.ABSENT
-            val session = accountRepository.getSessionOrNull(sessionId) ?: return GateCStoredSessionState.ABSENT
-            accountRepository.updateSessionScopes(sessionId, scopes)
-            accountRepository.updateSessionState(sessionId, SessionState.Authenticated)
-            transientSessions[sessionId.id] = session.withScopes(scopes)
-        }
-        return state()
+    override suspend fun secondFactorSession(): GateCSessionRef? = sessionStateLock.withLock {
+        val account = accountRepository.getAccounts().first().singleOrNull() ?: return@withLock null
+        val attempt = secondFactorSession(account) ?: return@withLock null
+        val session = accountRepository.getSessionOrNull(attempt.sessionId) as? Session.Authenticated
+        attempt.takeIf { session?.userId == attempt.userId }
     }
 
-    override suspend fun activate(userId: UserId) {
+    private suspend fun secondFactorSession(account: Account): GateCSessionRef? {
+        val id = account.sessionId ?: return null
+        if (id.id in invalidatedSessionIds || account.sessionState != SessionState.SecondFactorNeeded) return null
+        requireStoredOwner(account)
+        return GateCSessionRef(account.userId, id)
+    }
+
+    override suspend fun completeSecondFactor(
+        attempt: GateCSessionRef,
+        scopes: List<String>,
+    ): GateCStoredSessionState = sessionStateLock.withLock {
+        val account = accountRepository.getAccounts().first().singleOrNull()
+        if (account == null || secondFactorSession(account) != attempt) return@withLock GateCStoredSessionState.ABSENT
+        val id = attempt.sessionId
+        val session = accountRepository.getSessionOrNull(id) as? Session.Authenticated
+        if (session?.userId != attempt.userId) return@withLock GateCStoredSessionState.ABSENT
+        accountRepository.updateSessionScopes(id, scopes)
+        accountRepository.updateSessionState(id, SessionState.Authenticated)
+        transientSessions[id.id] = session.withScopes(scopes)
+        storedState(account.copy(sessionState = SessionState.Authenticated))
+    }
+
+    override suspend fun rejectSecondFactorSession(attempt: GateCSessionRef) =
+        invalidateAndCleanupSession(attempt.sessionId) { current ->
+            val account = accountRepository.getAccounts().first().singleOrNull()
+            current is Session.Authenticated && current.userId == attempt.userId &&
+                account?.userId == attempt.userId && account.sessionId == attempt.sessionId &&
+                !(account.state == AccountState.Ready && account.sessionState == SessionState.Authenticated)
+        }
+
+    override suspend fun activate(userId: UserId, expectedSessionId: SessionId?) {
         sessionStateLock.withLock {
             val account = accountRepository.getAccounts().first().singleOrNull()
+            if (expectedSessionId != null && (account?.userId != userId || account.sessionId != expectedSessionId ||
+                    expectedSessionId.id in invalidatedSessionIds)) throw ProtonAuthenticationRequired()
             check(account != null && account.userId == userId && account.sessionId?.id !in invalidatedSessionIds)
             owner?.confirmActivation(userId)
             accountRepository.updateSessionState(userId, SessionState.Authenticated)
@@ -232,14 +259,16 @@ internal class ProtonCoreSessionCoordinator(
             ?: return@withLock GateCStoredSessionState.ABSENT
         if (account.sessionId?.id in invalidatedSessionIds) return@withLock GateCStoredSessionState.ABSENT
         requireStoredOwner(account)
-        when {
-            account.sessionState == SessionState.SecondFactorNeeded -> GateCStoredSessionState.SECOND_FACTOR_REQUIRED
-            account.state == AccountState.TwoPassModeNeeded && account.sessionState == SessionState.Authenticated ->
-                GateCStoredSessionState.MAILBOX_PASSWORD_REQUIRED
-            account.state == AccountState.Ready && account.sessionState == SessionState.Authenticated ->
-                GateCStoredSessionState.READY
-            else -> GateCStoredSessionState.KEY_UNLOCK_REQUIRED
-        }
+        storedState(account)
+    }
+
+    private fun storedState(account: Account): GateCStoredSessionState = when {
+        account.sessionState == SessionState.SecondFactorNeeded -> GateCStoredSessionState.SECOND_FACTOR_REQUIRED
+        account.state == AccountState.TwoPassModeNeeded && account.sessionState == SessionState.Authenticated ->
+            GateCStoredSessionState.MAILBOX_PASSWORD_REQUIRED
+        account.state == AccountState.Ready && account.sessionState == SessionState.Authenticated ->
+            GateCStoredSessionState.READY
+        else -> GateCStoredSessionState.KEY_UNLOCK_REQUIRED
     }
 
     override suspend fun currentUserId(): UserId? = accountRepository.getAccounts().first().singleOrNull()?.let {
@@ -296,15 +325,15 @@ internal class ProtonCoreSessionCoordinator(
             flight.complete(refreshed)
             refreshed
         } catch (error: Throwable) {
-            if (error is Exception && error.toContactGatewayFailure() == GatewayFailureCategory.AUTHENTICATION_REQUIRED &&
-                getSession(session.sessionId) != null) {
-                try {
-                    withContext(NonCancellable) { cleanupRejectedSession(session) }
-                } catch (cleanupError: Throwable) {
-                    if (cleanupError !== error) error.addSuppressed(cleanupError)
+            try {
+                if (error is Exception && error.toContactGatewayFailure() == GatewayFailureCategory.AUTHENTICATION_REQUIRED) {
+                    invalidateAndCleanupSession(session)
                 }
+            } catch (cleanupError: Throwable) {
+                if (cleanupError !== error) error.addSuppressed(cleanupError)
+            } finally {
+                flight.completeExceptionally(error)
             }
-            flight.completeExceptionally(error)
             throw error
         } finally {
             withContext(NonCancellable) {
@@ -324,10 +353,6 @@ internal class ProtonCoreSessionCoordinator(
         val refreshed = withContext(TokenExchange) { repository.refreshSession(session).valueOrThrow }
         validateSessionIdentity(session, refreshed)
         return refreshPersistedSession(refreshed, generation)
-    }
-
-    private suspend fun cleanupRejectedSession(session: Session) {
-        invalidateAndCleanupSession(session)
     }
 
     override suspend fun clearLocal(userId: UserId?) = sessionStateLock.withLock {
@@ -426,19 +451,30 @@ internal class ProtonCoreSessionCoordinator(
      * until that cleanup finishes, even if an explicit reauthentication clears Core records first.
      * No repository/session mutex is held while the cleanup callback runs.
      */
-    private suspend fun invalidateAndCleanupSession(failed: Session) = withContext(NonCancellable) {
-        val cleanup = sessionStateLock.withLock {
-            if (failed.sessionId.id in invalidatedSessionIds) return@withLock null
-            val current = accountRepository.getSessionOrNull(failed.sessionId)
-                ?: transientSessions[failed.sessionId.id] ?: return@withLock null
+    private suspend fun invalidateAndCleanupSession(failed: Session) =
+        invalidateAndCleanupSession(failed.sessionId) { current ->
             // A delayed callback for an older token must not revoke a refreshed session.
-            if (current.accessToken != failed.accessToken || current.refreshToken != failed.refreshToken) return@withLock null
-            validateSessionIdentity(current, failed)
+            if (current.accessToken != failed.accessToken || current.refreshToken != failed.refreshToken) false
+            else {
+                validateSessionIdentity(current, failed)
+                true
+            }
+        }
+
+    private suspend fun invalidateAndCleanupSession(
+        sessionId: SessionId,
+        matches: suspend (Session) -> Boolean,
+    ) = withContext(NonCancellable) {
+        val cleanup = sessionStateLock.withLock {
+            if (sessionId.id in invalidatedSessionIds) return@withLock null
+            val current = accountRepository.getSessionOrNull(sessionId)
+                ?: transientSessions[sessionId.id] ?: return@withLock null
+            if (!matches(current)) return@withLock null
             sessionGeneration = Math.incrementExact(sessionGeneration)
             val generation = sessionGeneration
             sessionCleanupGenerations += generation
-            invalidatedSessionIds += failed.sessionId.id
-            transientSessions.remove(failed.sessionId.id)
+            invalidatedSessionIds += sessionId.id
+            transientSessions.remove(sessionId.id)
             publishSessionChanged()
             generation to (current as? Session.Authenticated)?.userId
         } ?: return@withContext
@@ -450,13 +486,13 @@ internal class ProtonCoreSessionCoordinator(
                     // clearLocal/reauthentication may already have removed it. Never delete a
                     // replacement account session or invalidate its tokens from this callback.
                     val currentAccount = accountRepository.getAccounts().first().singleOrNull()
-                    if (currentAccount?.sessionId == failed.sessionId && currentAccount.userId == cleanup.second) {
+                    if (currentAccount?.sessionId == sessionId && currentAccount.userId == cleanup.second) {
                         accountRepository.deleteAccount(currentAccount.userId)
                     }
                     if (accountRepository.getAccounts().first().isEmpty()) owner?.releaseAbandonedReservation()
                 } finally {
                     sessionCleanupGenerations -= cleanup.first
-                    transientSessions.remove(failed.sessionId.id)
+                    transientSessions.remove(sessionId.id)
                     publishSessionChanged()
                 }
             }

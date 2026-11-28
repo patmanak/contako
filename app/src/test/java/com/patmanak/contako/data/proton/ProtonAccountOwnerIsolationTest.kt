@@ -5,11 +5,16 @@ import com.patmanak.contako.data.gateway.AuthenticationState
 import com.patmanak.contako.data.gateway.GatewayFailureCategory
 import com.patmanak.contako.data.gateway.GatewayOutcome
 import com.patmanak.contako.data.gateway.OperationSecret
+import com.patmanak.contako.domain.auth.AuthenticationFailure
+import com.patmanak.contako.domain.auth.AuthenticationSecret
+import com.patmanak.contako.domain.auth.AuthenticationStep
 import java.lang.reflect.Proxy
 import java.nio.file.Files
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -26,6 +31,7 @@ import me.proton.core.auth.domain.entity.SessionInfo
 import me.proton.core.auth.domain.repository.AuthRepository
 import me.proton.core.domain.entity.UserId
 import me.proton.core.network.domain.ApiBackend
+import me.proton.core.network.domain.ApiException
 import me.proton.core.network.domain.ApiManager
 import me.proton.core.network.domain.ApiResult
 import me.proton.core.network.domain.handlers.TokenErrorHandler
@@ -248,6 +254,157 @@ class ProtonAccountOwnerIsolationTest {
         assertNull(coordinator.currentUserId())
     }
 
+    @Test fun rejectedRefreshWithFailedOrCancelledSessionReadFinishesWaitersAndAllowsTheNextRefresh() = runTest {
+        for (failure in listOf(IllegalStateException("read failure"), CancellationException("read cancelled"))) {
+            val accounts = FakeAccounts()
+            val seed = ProtonCoreSessionCoordinator(accounts.proxy)
+            seed.persistLogin(login("owner", "session"))
+            val original = requireNotNull(seed.getSession(SessionId("session")))
+            val coordinator = ProtonCoreSessionCoordinator(accounts.proxy)
+            val release = CompletableDeferred<Unit>()
+            var calls = 0
+            coordinator.bindAuthRepository(object : AuthRepository by unusedProxy<AuthRepository>() {
+                override suspend fun refreshSession(session: Session): ApiResult<Session> {
+                    if (++calls > 1) return ApiResult.Success(session)
+                    release.await()
+                    return ApiResult.Error.Http(401, "fixture")
+                }
+            })
+            withTimeout(5_000) {
+                val first = async(start = CoroutineStart.UNDISPATCHED) { coordinator.refreshSession(original) }
+                val second = async(start = CoroutineStart.UNDISPATCHED) { coordinator.refreshSession(original) }
+                accounts.sessionReadFailure = failure
+                release.complete(Unit)
+                assertFalse(first.await())
+                assertFalse(second.await())
+                accounts.sessionReadFailure = null
+                assertTrue(coordinator.refreshSession(original))
+            }
+            assertEquals(2, calls)
+            assertEquals(UserId("owner"), coordinator.currentUserId())
+        }
+    }
+
+    @Test fun cancelledRefreshPropagatesToTheWaiterAndReleasesTheFlightForRetry() = runTest {
+        val accounts = FakeAccounts()
+        val coordinator = ProtonCoreSessionCoordinator(accounts.proxy)
+        coordinator.persistLogin(login("owner", "session"))
+        val original = requireNotNull(coordinator.getSession(SessionId("session")))
+        var calls = 0
+        coordinator.bindAuthRepository(object : AuthRepository by unusedProxy<AuthRepository>() {
+            override suspend fun refreshSession(session: Session): ApiResult<Session> {
+                if (++calls == 1) kotlinx.coroutines.awaitCancellation()
+                return ApiResult.Success(session)
+            }
+        })
+        withTimeout(5_000) {
+            val first = async(start = CoroutineStart.UNDISPATCHED) { coordinator.refreshSession(original) }
+            val second = async(start = CoroutineStart.UNDISPATCHED) { coordinator.refreshSession(original) }
+            first.cancel()
+            assertTrue(runCatching { second.await() }.exceptionOrNull() is CancellationException)
+            first.join()
+            assertTrue(coordinator.refreshSession(original))
+        }
+        assertEquals(2, calls)
+    }
+
+    @Test fun identicalSecondFactor401FromCoreRetriesOnlyWhileTheOriginalChallengeSurvives() = runTest {
+        for (refreshAccepted in listOf(false, true)) {
+            val coordinator = ProtonCoreSessionCoordinator(FakeAccounts().proxy)
+            val login = LoginCore(login("owner", "session", secondFactor(SecondFactorMethod.Totp)))
+            var refreshes = 0
+            var cleanups = 0
+            coordinator.bindForcedLogoutCleanup { cleanups++ }
+            coordinator.bindAuthRepository(object : AuthRepository by unusedProxy<AuthRepository>() {
+                override suspend fun refreshSession(session: Session): ApiResult<Session> {
+                    refreshes++
+                    return if (refreshAccepted) ApiResult.Success(session) else ApiResult.Error.Http(401, "fixture")
+                }
+            })
+            val refusal = ApiResult.Error.Http(401, "fixture", ApiResult.Error.ProtonData(8002, "fixture"))
+            var retryCalls = 0
+            val backend = object : ApiBackend<Unit> by unusedProxy<ApiBackend<Unit>>() {
+                override suspend fun <T> invoke(call: ApiManager.Call<Unit, T>): ApiResult<T> {
+                    retryCalls++
+                    return refusal
+                }
+            }
+            val core = object : GateCCoreOperations by login {
+                override suspend fun secondFactor(sessionId: SessionId, code: String): ScopeInfo {
+                    val success = ScopeInfo(listOf("full"))
+                    if (code == "accepted") return success
+                    return TokenErrorHandler<Unit>(sessionId, coordinator, coordinator)
+                        .invoke(backend, refusal, ApiManager.Call(0L) { success }).valueOrThrow
+                }
+            }
+            val port = ProtonAuthenticationFlowAdapter(SCOPE, ProtonCoreAuthenticationAdapter(SCOPE, core, coordinator),
+                ProtonCoreSessionAdapter(SCOPE, core, coordinator))
+            fun input(text: String) = AuthenticationSecret.takeAndClear(text.toCharArray())
+            assertEquals(AuthenticationStep.CodeRequired, port.signIn(input("fixture"), input("fixture")))
+            val next = port.submitCode(input("refused"))
+            assertEquals(1, refreshes)
+            if (refreshAccepted) {
+                assertEquals(AuthenticationFailure.REJECTED, (next as AuthenticationStep.Failure).category)
+                assertEquals(1, retryCalls)
+                assertEquals(0, cleanups)
+                assertEquals(AuthenticationStep.Ready, port.submitCode(input("accepted")))
+            } else {
+                assertEquals(AuthenticationStep.SignIn, next)
+                assertEquals(0, retryCalls)
+                assertEquals(1, cleanups)
+                assertEquals(GateCStoredSessionState.ABSENT, coordinator.state())
+            }
+        }
+    }
+
+    @Test fun lateSecondFactorResponseCannotInvalidateOrUnlockAReplacementChallenge() = runTest {
+        for (failure in listOf(null, ApiResult.Error.Http(401, "fixture"),
+            ApiResult.Error.Http(401, "fixture", ApiResult.Error.ProtonData(8002, "fixture")))) {
+            val coordinator = ProtonCoreSessionCoordinator(FakeAccounts().proxy)
+            val totp = secondFactor(SecondFactorMethod.Totp)
+            val loginCore = LoginCore(login("same-owner", "old", totp))
+            val release = CompletableDeferred<Unit>()
+            val core = object : GateCCoreOperations by loginCore {
+                override suspend fun secondFactor(sessionId: SessionId, code: String): ScopeInfo {
+                    if (sessionId == SessionId("old")) {
+                        release.await()
+                        if (failure != null) throw ApiException(failure)
+                    }
+                    return ScopeInfo(listOf("full"))
+                }
+            }
+            val auth = ProtonCoreAuthenticationAdapter(SCOPE, core, coordinator)
+            auth.signIn(SCOPE, secret(), secret())
+            val old = async(start = CoroutineStart.UNDISPATCHED) { auth.submitSecondFactor(SCOPE, secret()) }
+            coordinator.clearLocal(UserId("same-owner"))
+            loginCore.next = login("same-owner", "replacement", totp)
+            auth.signIn(SCOPE, secret(), secret())
+            release.complete(Unit)
+            assertEquals(GatewayOutcome.Failure(GatewayFailureCategory.AUTHENTICATION_REQUIRED), old.await())
+            assertEquals(GateCSessionRef(UserId("same-owner"), SessionId("replacement")), coordinator.secondFactorSession())
+            assertEquals(GatewayOutcome.Success(AuthenticationState.Ready), auth.submitSecondFactor(SCOPE, secret()))
+        }
+    }
+
+    @Test fun secondFactorReadFailureAfterRejectionDoesNotClaimTheSessionExpired() = runTest {
+        val accounts = FakeAccounts()
+        val coordinator = ProtonCoreSessionCoordinator(accounts.proxy)
+        val loginCore = LoginCore(login("owner", "session", secondFactor(SecondFactorMethod.Totp)))
+        val core = object : GateCCoreOperations by loginCore {
+            override suspend fun secondFactor(sessionId: SessionId, code: String): ScopeInfo {
+                accounts.sessionReadFailure = IllegalStateException("fixture")
+                throw ApiException(ApiResult.Error.Http(401, "fixture", ApiResult.Error.ProtonData(8002, "fixture")))
+            }
+        }
+        val authentication = ProtonCoreAuthenticationAdapter(SCOPE, core, coordinator)
+        authentication.signIn(SCOPE, secret(), secret())
+        val code = secret()
+        assertEquals(GatewayOutcome.Failure(GatewayFailureCategory.UNKNOWN), authentication.submitSecondFactor(SCOPE, code))
+        assertTrue(code.isClosed)
+        accounts.sessionReadFailure = null
+        assertEquals(GateCSessionRef(UserId("owner"), SessionId("session")), coordinator.secondFactorSession())
+    }
+
     @Test fun legacyRetainedSessionEstablishesOwnerAndExplicitEmptyCleanupCanReleaseIt() = runTest {
         val repository = FakeAccounts()
         ProtonCoreSessionCoordinator(repository.proxy).apply {
@@ -346,6 +503,7 @@ class ProtonAccountOwnerIsolationTest {
     private class FakeAccounts {
         val accounts = MutableStateFlow<List<Account>>(emptyList())
         val sessions = MutableStateFlow<List<Session>>(emptyList())
+        var sessionReadFailure: RuntimeException? = null
         val proxy = Proxy.newProxyInstance(AccountRepository::class.java.classLoader,
             arrayOf(AccountRepository::class.java)) { _, method, args ->
             when {
@@ -356,7 +514,10 @@ class ProtonAccountOwnerIsolationTest {
                     sessions.value = listOf(args[1] as Session)
                     Unit
                 }
-                method.name.startsWith("getSessionOrNull") -> sessions.value.singleOrNull { it.sessionId == args!![0] }
+                method.name.startsWith("getSessionOrNull") -> {
+                    sessionReadFailure?.let { throw it }
+                    sessions.value.singleOrNull { it.sessionId == args!![0] }
+                }
                 method.name.startsWith("updateSessionState") -> {
                     accounts.value = accounts.value.map { it.copy(sessionState = args!![1] as SessionState) }; Unit
                 }
