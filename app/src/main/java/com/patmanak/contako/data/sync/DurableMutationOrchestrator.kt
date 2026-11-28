@@ -96,7 +96,9 @@ fun interface MutationActionRequiredObserver {
 /** Durable local lifecycle seam; its Room implementation uses revision compare-and-set. */
 interface MutationExecutionStore {
     suspend fun remaining(accountId: String): MutationRemainingWork = MutationRemainingWork()
+    /** Local recovery only. Targeted reads also use this before verifying their one contact. */
     suspend fun recoverInterrupted(accountId: String, nowEpochMillis: Long): Int
+    suspend fun reconcileBlockedDeletes(accountId: String, nowEpochMillis: Long, mayRead: suspend () -> Boolean): Int = 0
     suspend fun eligible(accountId: String, nowEpochMillis: Long, limit: Int): List<DurableMutationCommand>
     suspend fun claim(command: DurableMutationCommand, nowEpochMillis: Long): Boolean
     suspend fun defer(command: DurableMutationCommand): Boolean =
@@ -175,6 +177,10 @@ class DurableMutationOrchestrator(
         return store.recoverInterrupted(accountId, nowEpochMillis)
     }
 
+    /** Once per ordinary or full repair pass, outside the repeated outbox drains. */
+    suspend fun reconcileBlockedDeletes(accountId: String, now: Long, isCancelled: () -> Boolean): Int =
+        store.reconcileBlockedDeletes(accountId, now) { !isCancelled() && remoteBackoffRemainingMillis() <= 0 }
+
     suspend fun drain(
         accountId: String,
         nowEpochMillis: Long,
@@ -226,6 +232,7 @@ class DurableMutationOrchestrator(
                         command.attemptCount,
                         nowEpochMillis,
                         preparation.retryAfterMillis,
+                        dispatched = false,
                     )
                     store.recordFailure(command, preparation.category, decision)
                     when (decision) {
@@ -264,6 +271,12 @@ class DurableMutationOrchestrator(
                                 runCatching { gatewayFailureObserver.onFailure(GatewayDiagnosticBoundary.MUTATION_UPLOAD,
                                     upload, command.operation) }
                                 failureCategories += upload.category
+                                if (upload.category == GatewayFailureCategory.CANCELLED) {
+                                    // A returned cancellation after dispatch consumes no attempt, but delivery is uncertain.
+                                    store.recordFailure(command, upload.category, RetryDecision.RetryAt(
+                                        command.attemptCount, command.nextEligibleEpochMillis, reconcileBeforeReplay = true))
+                                    return result(cancelled = true)
+                                }
                                 val retry = retryPolicy.decide(
                                     upload.category,
                                     command.operation,

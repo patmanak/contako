@@ -78,13 +78,27 @@ class ProtonInventorySafetyTest {
         assertSame(cancelled, runCatching { port { throw cancelled }.presence(user, ContactId("c")) }.exceptionOrNull())
     }
 
+    @Test fun successfulDeleteBatchRequiresAbsenceOfTheRequestedContact() = runTest {
+        val id = ContactId("c")
+        val deletes = mutableListOf<List<ContactId>>()
+        val accepted: (List<ContactId>) -> Unit = { deletes.add(it) }
+        val present = ContactWithCards(Contact(user, id, "Fixture", emptyList()), emptyList())
+        assertTrue(runCatching { port(accepted) { present }.delete(user, id) }.exceptionOrNull() is java.io.IOException)
+        val failure = ApiException(ApiResult.Error.Http(404, "fixture", null))
+        assertSame(failure, runCatching { port(accepted) { throw failure }.delete(user, id) }.exceptionOrNull())
+        port(accepted) {
+            throw ApiException(ApiResult.Error.Http(422, "fixture", ApiResult.Error.ProtonData(2501, "fixture")))
+        }.delete(user, id)
+        assertEquals(List(3) { listOf(id) }, deletes)
+    }
+
     private fun email(id: String = "e", contact: String = "c", labels: List<String> = listOf("group")) =
         ContactEmailResource(id, "Élodie", "synthetic@example.test", 0, 0, contact, null, labels, null, 0)
-    private fun port(read: suspend () -> ContactWithCards) = ProtonCoreContactRemotePort(object : ContactRemoteDataSource {
+    private fun port(delete: (List<ContactId>) -> Unit = { error("UNUSED") }, read: suspend () -> ContactWithCards) = ProtonCoreContactRemotePort(object : ContactRemoteDataSource {
         override suspend fun getContactWithCards(userId: UserId, contactId: ContactId) = read()
         override suspend fun getAllContacts(userId: UserId): List<Contact> = error("UNUSED")
         override suspend fun createContacts(userId: UserId, contactCards: List<List<ContactCard>>): List<Contact> = error("UNUSED")
-        override suspend fun deleteContacts(userId: UserId, contactIds: List<ContactId>) = error("UNUSED")
+        override suspend fun deleteContacts(userId: UserId, contactIds: List<ContactId>) = delete(contactIds)
         override suspend fun updateContact(userId: UserId, contactId: ContactId, contactCards: List<ContactCard>): Contact = error("UNUSED")
     }, ProtonRawContactCreateTransport { _, _ -> error("UNUSED") })
 }

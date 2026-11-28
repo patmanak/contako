@@ -33,7 +33,7 @@ interface ContactRepository {
         baseline: ContactEditBaseline? = null,
     ): SaveResult<CanonicalContact>
     suspend fun deleteContact(accountId: String, contactId: String)
-    suspend fun saveGroup(group: ContactGroup): SaveResult<ContactGroup>
+    suspend fun saveGroup(group: ContactGroup, baseline: ContactGroup? = null): SaveResult<ContactGroup>
     suspend fun deleteGroup(accountId: String, groupId: String)
 }
 
@@ -57,6 +57,7 @@ sealed interface SaveResult<out T> {
 
 enum class SaveValidationIssue {
     STALE_CONTACT_EDIT,
+    STALE_GROUP_EDIT,
     BLANK_ACCOUNT_ID,
     ACCOUNT_SCOPE_MISMATCH,
     BLANK_CONTACT_ID,

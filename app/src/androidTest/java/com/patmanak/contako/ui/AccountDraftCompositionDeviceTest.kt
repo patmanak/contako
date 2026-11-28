@@ -81,7 +81,7 @@ class AccountDraftCompositionDeviceTest {
             assignments: Set<ContactGroupAssignment>, managedGroupIds: Set<String>, baseline: ContactEditBaseline?
         ): SaveResult<CanonicalContact> = error("Unexpected write")
         override suspend fun deleteContact(accountId: String, contactId: String) = error("Unexpected write")
-        override suspend fun saveGroup(group: ContactGroup): SaveResult<ContactGroup> = error("Unexpected write")
+        override suspend fun saveGroup(group: ContactGroup, baseline: ContactGroup?): SaveResult<ContactGroup> = error("Unexpected write")
         override suspend fun deleteGroup(accountId: String, groupId: String) = error("Unexpected write")
     }
 }

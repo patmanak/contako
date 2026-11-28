@@ -125,6 +125,11 @@ data class SyncJournalSnapshot internal constructor(
 
 /** Small, strictly validated private file. Atomic replacement preserves the previous complete log. */
 internal class SyncJournalFile(private val file: File) {
+    fun erase() {
+        Files.deleteIfExists(file.toPath())
+        Files.deleteIfExists(File(file.parentFile, file.name + ".tmp").toPath())
+    }
+
     fun read(): Pair<List<SyncJournalEntry>, SyncJournalEntry?> {
         if (!file.exists()) return emptyList<SyncJournalEntry>() to null
         require(file.length() <= MAX_BYTES)
@@ -202,8 +207,12 @@ internal class SyncDiagnosticBuffer(
     }
 
     @Synchronized fun clear() {
-        events.clear(); lastFailure = null; stage = null; lastWorkStage = null; phase = null; failureRecordedInPass = false
+        reset()
         marker("journal:CLEARED")
+    }
+
+    @Synchronized fun reset() {
+        events.clear(); lastFailure = null; stage = null; lastWorkStage = null; phase = null; failureRecordedInPass = false
     }
 
     @Synchronized fun marker(code: String) = add(SyncJournalEntry.create(wallClock(),
@@ -229,34 +238,30 @@ internal class SyncDiagnosticBuffer(
 }
 
 /** Conflated asynchronous persistence: diagnostics never wait on disk in the synchronization path. */
-internal object SyncDiagnosticJournal {
+internal object SyncDiagnosticJournal : AccountDiagnosticJournal()
+
+internal open class AccountDiagnosticJournal {
     private val buffer = SyncDiagnosticBuffer()
     private val changes = Channel<Unit>(Channel.CONFLATED)
     @Volatile private var storage = JournalStorage.INITIALIZING
     private var writer: Job? = null
+    @Volatile private var directory: File? = null
+    private var selectedKey: String? = null
     private var persistence: SyncJournalFile? = null
     private val persistenceLock = Mutex()
 
-    @Synchronized fun initialize(file: File, scope: CoroutineScope) {
+    @Synchronized fun initialize(privateDirectory: File, scope: CoroutineScope) {
         if (writer != null) return
-        persistence = SyncJournalFile(file)
+        directory = privateDirectory
         writer = scope.launch(Dispatchers.IO) {
-            persistenceLock.withLock {
-                storage = try {
-                    buffer.restore(requireNotNull(persistence).read())
-                    JournalStorage.AVAILABLE
-                } catch (_: Exception) {
-                    runCatching { buffer.marker("journal:RESTORE_FAILED") }
-                    JournalStorage.UNAVAILABLE
-                }
-                runCatching { buffer.marker("journal:PROCESS_START") }
-            }
-            changes.trySend(Unit)
+            // Older releases used one installation-wide file. Its owner cannot be proven.
+            try { SyncJournalFile(File(privateDirectory, "journal.txt")).erase() } catch (_: Exception) { }
             for (ignored in changes) {
                 delay(250) // Coalesce bursts; no scheduler, network, unbounded queue or extra worker.
                 persistenceLock.withLock {
+                    val file = persistence ?: return@withLock
                     storage = try {
-                        requireNotNull(persistence).write(buffer.snapshot(storage))
+                        file.write(buffer.snapshot(storage))
                         JournalStorage.AVAILABLE
                     } catch (_: Exception) {
                         if (storage != JournalStorage.UNAVAILABLE) runCatching { buffer.marker("journal:WRITE_FAILED") }
@@ -267,15 +272,48 @@ internal object SyncDiagnosticJournal {
         }
     }
 
-    fun record(event: SanitizedDiagnosticEvent) {
+    suspend fun selectOwner(fileKey: String?, fresh: Boolean = false): Unit = withContext(Dispatchers.IO) {
+        val root = directory ?: return@withContext
+        require(fileKey == null || fileKey.matches(Regex("[0-9a-f]{64}")))
+        persistenceLock.withLock {
+            if (fileKey == selectedKey && !fresh) return@withLock
+            val previous = persistence
+            val next = fileKey?.let { SyncJournalFile(File(root, it + ".txt")) }
+            // A storage error cannot block authentication. Each owner reads only its own file,
+            // including after a crash or if deleting the previous owner's file failed.
+            synchronized(this@AccountDiagnosticJournal) {
+                buffer.reset()
+                InvestigationTrace.clear()
+            }
+            selectedKey = fileKey
+            persistence = next
+            try { previous?.erase() } catch (_: Exception) { }
+            storage = if (next == null) JournalStorage.INITIALIZING else try {
+                if (fresh) next.erase() else buffer.restore(next.read())
+                buffer.marker("journal:PROCESS_START")
+                JournalStorage.AVAILABLE
+            } catch (_: Exception) {
+                buffer.marker("journal:RESTORE_FAILED")
+                JournalStorage.UNAVAILABLE
+            }
+            changes.trySend(Unit)
+            Unit
+        }
+    }
+
+    @Synchronized fun record(event: SanitizedDiagnosticEvent) {
         runCatching { buffer.record(event) }
+        if (com.patmanak.contako.BuildConfig.IMPORT_INVESTIGATION) runCatching { InvestigationTrace.record(event) }
         changes.trySend(Unit)
     }
 
     fun snapshot(): SyncJournalSnapshot = buffer.snapshot(storage)
     suspend fun clear(): Boolean = withContext(Dispatchers.IO) {
         persistenceLock.withLock {
-            buffer.clear()
+            synchronized(this@AccountDiagnosticJournal) {
+                buffer.clear()
+                InvestigationTrace.clear()
+            }
             storage = runCatching { requireNotNull(persistence).write(buffer.snapshot(storage)); JournalStorage.AVAILABLE }
                 .getOrDefault(JournalStorage.UNAVAILABLE)
             storage == JournalStorage.AVAILABLE

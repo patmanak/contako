@@ -218,7 +218,7 @@ class DeletionRecoveryDeviceTest {
         override suspend fun saveContactWithGroupAssignments(contact: CanonicalContact, assignments: Set<ContactGroupAssignment>,
             managedGroupIds: Set<String>, baseline: ContactEditBaseline?): SaveResult<CanonicalContact> = error("No ordinary write")
         override suspend fun deleteContact(accountId: String, contactId: String) = error("No ordinary deletion")
-        override suspend fun saveGroup(group: ContactGroup): SaveResult<ContactGroup> = error("No group write")
+        override suspend fun saveGroup(group: ContactGroup, baseline: ContactGroup?): SaveResult<ContactGroup> = error("No group write")
         override suspend fun deleteGroup(accountId: String, groupId: String) = error("No group deletion")
     }
 

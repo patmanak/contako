@@ -3,6 +3,8 @@ package com.patmanak.contako.data.proton
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.patmanak.contako.data.local.ContakoDatabase
+import com.patmanak.contako.data.local.OutboxMutationEntity
 import java.lang.reflect.Proxy
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -14,6 +16,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import me.proton.core.account.data.repository.AccountRepositoryImpl
 import me.proton.core.auth.domain.entity.SecondFactor
 import me.proton.core.auth.domain.entity.SessionInfo
@@ -146,6 +149,41 @@ class ProtonCoreSessionConcurrencyDeviceTest {
     }
 
     @Test
+    fun rejectedRefreshRetainsRoomMutationThroughSameOwnerReauthentication() = runBlocking {
+        val name = "synthetic-refresh-outbox-test.db"
+        val metadata = context.noBackupFilesDir.resolve("synthetic-refresh-outbox-owner")
+        context.deleteDatabase(name)
+        metadata.delete()
+        val canonical = ContakoDatabase.create(context, name)
+        val owner = DurableAccountOwner(FileAccountOwnerStorage(metadata)) {
+            canonical.outboxDao().getAll("primary").isNotEmpty()
+        }
+        try {
+            withSeededCoordinator("synthetic-refresh-core-test.db", owner) { coordinator, _ ->
+                val pending = OutboxMutationEntity("primary", "CONTACT", "synthetic-contact", "UPSERT", 3, 1, 7,
+                    remoteIdentity = "synthetic-remote", remoteVersion = "previous", idempotencyKey = "synthetic-intent")
+                canonical.outboxDao().upsert(pending)
+                coordinator.bindAuthRepository(refreshRepository { ApiResult.Error.Http(401, "unauthorized") })
+                val original = requireNotNull(coordinator.getSession(SESSION_ID))
+                assertFalse(withTimeout(5_000) { coordinator.refreshSession(original) })
+                assertEquals(GateCStoredSessionState.ABSENT, coordinator.state())
+                assertEquals(USER_ID.id, owner.identity())
+                assertEquals(listOf(pending), canonical.outboxDao().getAll("primary"))
+                assertTrue(coordinator.beginLoginAttempt())
+                coordinator.persistLogin(sessionInfo().copy(sessionId = SessionId("synthetic-reconnected")))
+                coordinator.endLoginAttempt()
+                coordinator.activate(USER_ID)
+                assertEquals(GateCStoredSessionState.READY, coordinator.state())
+                assertEquals(listOf(pending), canonical.outboxDao().getAll("primary"))
+            }
+        } finally {
+            canonical.close()
+            context.deleteDatabase(name)
+            metadata.delete()
+        }
+    }
+
+    @Test
     fun refreshedIdentityMismatchClearsPersistedAndTransientSession() = runBlocking {
         withSeededCoordinator("gate-c-session-identity-test.db") { coordinator, database ->
             val original = requireNotNull(coordinator.getSession(SESSION_ID)) as Session.Authenticated
@@ -183,6 +221,7 @@ class ProtonCoreSessionConcurrencyDeviceTest {
 
     private suspend fun withSeededCoordinator(
         databaseName: String,
+        owner: DurableAccountOwner? = null,
         block: suspend (ProtonCoreSessionCoordinator, ProtonGateCDatabase) -> Unit,
     ) {
         context.deleteDatabase(databaseName)
@@ -191,7 +230,7 @@ class ProtonCoreSessionConcurrencyDeviceTest {
         val database = ProtonGateCDatabase.build(context, protectedStorage, databaseName)
         try {
             val repository = AccountRepositoryImpl(Product.Mail, database, crypto)
-            val coordinator = ProtonCoreSessionCoordinator(repository)
+            val coordinator = ProtonCoreSessionCoordinator(repository, owner = owner)
             coordinator.persistLogin(sessionInfo())
             coordinator.activate(USER_ID)
             block(coordinator, database)

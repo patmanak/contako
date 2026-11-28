@@ -32,6 +32,15 @@ class ProtonAliasContactPolicyTest {
         assertEquals(before, alias)
     }
 
+    @Test fun explicitlyStarredAliasRemainsVisibleWhenBothDirectoryFiltersAreActive() {
+        val alias = contact("first@passmail.net")
+        val favorites = filter.copy(favoritesOnly = true)
+        assertTrue(matches(alias.copy(isFavorite = true)))
+        assertTrue(matches(alias.copy(isFavorite = true), favorites))
+        assertFalse(matches(alias, favorites))
+        assertFalse(matches(alias))
+    }
+
     @Test fun namesDoNotKeepAnOtherwiseAliasOnlyContactVisible() {
         val alias = contact("first@passmail.net")
         listOf(alias.copy(displayName = "Zoë ß"), alias.copy(firstName = "Ana"),

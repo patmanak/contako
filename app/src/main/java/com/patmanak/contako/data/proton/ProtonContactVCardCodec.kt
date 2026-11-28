@@ -35,6 +35,21 @@ import me.proton.core.user.domain.UserManager
 /** Proton contact-email identifier retained on the canonical email value. */
 internal const val PROTON_EMAIL_ID_KEY = "protonEmailId"
 
+private const val FAVORITE_PROPERTY = "X-CONTAKO-FAVORITE"
+private const val FAVORITE_LINE = "$FAVORITE_PROPERTY:1"
+private val PRIVATE_SIGNED_CARD_KEY = Regex("proton-card-3-[0-9]+")
+
+/** v29 stored this reserved extension as an opaque value with the original logical-line key. */
+internal fun protonFavoritePreservationKeys(envelope: PreservationEnvelope?): Set<String> = buildSet {
+    envelope?.valueSourceCards().orEmpty().forEach { (key, raw) ->
+        if (PRIVATE_SIGNED_CARD_KEY.matches(key)) {
+            unfoldBoundedVCard(raw).lines.forEachIndexed { index, line ->
+                if (line.equals(FAVORITE_LINE, ignoreCase = true)) add("$key#line=$index")
+            }
+        }
+    }
+}
+
 /** Closed parser rejection only: never retain the rejected line, value or exception cause. */
 internal class ProtonVCardParseFailure(val category: GatewayContactHydrationCategory) : IllegalArgumentException()
 
@@ -120,7 +135,10 @@ internal data class ProtonPlainContactCard(
 /** Uses maintained Proton key/contact primitives; no PGP protocol is implemented here. */
 internal class ProtonCoreContactCardCrypto(
     private val keyContextProvider: ProtonKeyHolderContextProvider,
+    private val maxPlainContactBytes: Int = MAX_PLAIN_CARD_BYTES,
 ) : ProtonContactCardCrypto {
+    init { require(maxPlainContactBytes in 1..MAX_PLAIN_CARD_BYTES) }
+
     override suspend fun decryptAndVerify(userId: UserId, cards: List<ContactCard>): List<ProtonPlainContactCard> {
         try {
             requireBoundedCards(cards)
@@ -139,8 +157,10 @@ internal class ProtonCoreContactCardCrypto(
         }
         val context = keyContextProvider.acquire(userId) ?: throw ProtonAuthenticationRequired()
         return context.use { keyHolder ->
-            var aggregateBytes = 0L
+            var remainingRawBytes = maxPlainContactBytes
+            var remainingTextBytes = maxPlainContactBytes
             cards.map { card ->
+                var rawBytes: Int? = null
                 val plain = when (card) {
                     is ContactCard.ClearText -> card.data
                     is ContactCard.Signed -> {
@@ -160,9 +180,8 @@ internal class ProtonCoreContactCardCrypto(
                     is ContactCard.Encrypted -> {
                         // Core keeps wire type 1 unsigned; type 3 requires a signature in its mapper.
                         val signature = card.signature
-                        val decrypted = try {
-                            decryptBoundedContactText(keyHolder, card.data,
-                                (MAX_PLAIN_CONTACT_BYTES - aggregateBytes).toInt())
+                        val decoded = try {
+                            decryptBoundedContactText(keyHolder, card.data, remainingRawBytes)
                         } catch (_: ProtonPlaintextBoundsExceeded) {
                             throw ProtonHydrationMalformedResponse(
                                 GatewayContactHydrationCategory.PLAINTEXT_BOUNDS,
@@ -172,6 +191,8 @@ internal class ProtonCoreContactCardCrypto(
                                 GatewayContactHydrationCategory.DECRYPT_OPERATION,
                             )
                         }
+                        rawBytes = decoded.rawByteCount
+                        val decrypted = decoded.text
                         val verified = signature == null || try {
                             // Imported encrypted cards can sign the exact UTF-8 content. The
                             // text verifier trims trailing whitespace and can reject that valid
@@ -189,6 +210,12 @@ internal class ProtonCoreContactCardCrypto(
                         }
                         decrypted
                     }
+                }
+                val textBytes = plain.toByteArray(Charsets.UTF_8).size
+                remainingRawBytes -= rawBytes ?: textBytes
+                remainingTextBytes -= textBytes
+                if (remainingRawBytes < 0 || remainingTextBytes < 0) {
+                    throw ProtonHydrationMalformedResponse(GatewayContactHydrationCategory.PLAINTEXT_BOUNDS)
                 }
                 val validatedPlaintext = try {
                     validateSingleCompleteHydratedVCard(plain)
@@ -223,19 +250,6 @@ internal class ProtonCoreContactCardCrypto(
                 } catch (_: RuntimeException) {
                     throw ProtonHydrationMalformedResponse(
                         GatewayContactHydrationCategory.PLAINTEXT_VCARD_SERIALIZATION,
-                    )
-                }
-                val bytes = validatedPlaintext.toByteArray(Charsets.UTF_8).size
-                aggregateBytes = try {
-                    Math.addExact(aggregateBytes, bytes.toLong())
-                } catch (_: ArithmeticException) {
-                    throw ProtonHydrationMalformedResponse(
-                        GatewayContactHydrationCategory.PLAINTEXT_BOUNDS,
-                    )
-                }
-                if (aggregateBytes > MAX_PLAIN_CONTACT_BYTES) {
-                    throw ProtonHydrationMalformedResponse(
-                        GatewayContactHydrationCategory.PLAINTEXT_BOUNDS,
                     )
                 }
                 try {
@@ -338,7 +352,6 @@ internal class ProtonCoreContactCardCrypto(
         const val MAX_CARDS_PER_CONTACT = 16
         const val MAX_WIRE_CARD_BYTES = 10 * 1_024 * 1_024
         const val MAX_WIRE_CONTACT_BYTES = 10L * 1_024 * 1_024
-        const val MAX_PLAIN_CONTACT_BYTES = 10L * 1_024 * 1_024
         const val MAX_SIGNATURE_BYTES = 1 * 1_024 * 1_024
     }
 }
@@ -383,34 +396,60 @@ internal fun parseSingleCompleteVCard(
 internal fun validateSingleCompleteHydratedVCard(
     value: String,
     maxPlainCardBytes: Int = MAX_PLAIN_CARD_BYTES,
+    maxPhysicalLines: Int = MAX_PHYSICAL_LINES,
+    maxLogicalLines: Int = MAX_LOGICAL_LINES,
 ): String {
-    require(maxPlainCardBytes > 0)
-    validatePlaintextVCardEnvelope(value, maxPlainCardBytes)
+    require(maxPlainCardBytes > 0 && maxPhysicalLines > 0 && maxLogicalLines > 0)
+    validatePlaintextVCardEnvelope(value, maxPlainCardBytes, maxPhysicalLines, maxLogicalLines)
     return value
 }
 
-private fun validatePlaintextVCardEnvelope(value: String, maxPlainCardBytes: Int) {
+private fun validatePlaintextVCardEnvelope(
+    value: String,
+    maxPlainCardBytes: Int,
+    maxPhysicalLines: Int = MAX_PHYSICAL_LINES,
+    maxLogicalLines: Int = MAX_LOGICAL_LINES,
+) {
     try {
         requireBoundedPlainValue(value, maxPlainCardBytes)
     } catch (_: ProtonMalformedContactResponse) {
         throw ProtonPlaintextVCardBoundsFailure()
     }
-    val structuralLines = value.replace("\r\n", "\n").replace('\r', '\n')
-        .lineSequence()
-        .map(String::trim)
-        .filter(String::isNotEmpty)
-        .toList()
-    if (
-        structuralLines.firstOrNull()?.equals("BEGIN:VCARD", ignoreCase = true) != true ||
-        structuralLines.lastOrNull()?.equals("END:VCARD", ignoreCase = true) != true ||
-        structuralLines.count { it.equals("BEGIN:VCARD", ignoreCase = true) } != 1 ||
-        structuralLines.count { it.equals("END:VCARD", ignoreCase = true) } != 1
-    ) {
-        throw ProtonPlaintextVCardStructureFailure()
+    var position = 0
+    var physical = 0
+    var logical = 0
+    var began = false
+    var ended = false
+    var versions = 0
+    while (position < value.length) {
+        if (++physical > maxPhysicalLines) throw ProtonPlaintextVCardBoundsFailure()
+        var left = position
+        while (position < value.length && value[position] != '\r' && value[position] != '\n') position++
+        var right = position
+        if (position < value.length && value[position++] == '\r' &&
+            position < value.length && value[position] == '\n') position++
+        if (left == right) continue
+        if (logical == 0 || (value[left] != ' ' && value[left] != '\t')) {
+            if (++logical > maxLogicalLines) throw ProtonPlaintextVCardBoundsFailure()
+        }
+        while (left < right && value[left].isWhitespace()) left++
+        while (right > left && value[right - 1].isWhitespace()) right--
+        if (left == right) continue
+        fun matches(marker: String) = right - left == marker.length &&
+            value.regionMatches(left, marker, 0, marker.length, ignoreCase = true)
+        when {
+            ended -> throw ProtonPlaintextVCardStructureFailure()
+            matches("BEGIN:VCARD") -> {
+                if (began) throw ProtonPlaintextVCardStructureFailure()
+                began = true
+            }
+            !began -> throw ProtonPlaintextVCardStructureFailure()
+            matches("END:VCARD") -> ended = true
+            matches("VERSION:4.0") -> versions++
+        }
     }
-    if (structuralLines.count { it.equals("VERSION:4.0", ignoreCase = true) } != 1) {
-        throw ProtonPlaintextVCardVersionFailure()
-    }
+    if (!ended) throw ProtonPlaintextVCardStructureFailure()
+    if (versions != 1) throw ProtonPlaintextVCardVersionFailure()
 }
 
 internal class ProtonPlaintextVCardStructureFailure : ProtonMalformedContactResponse()
@@ -420,12 +459,14 @@ internal class ProtonPlaintextVCardSerializationFailure : ProtonMalformedContact
 internal class ProtonPlaintextVCardBoundsFailure : ProtonMalformedContactResponse()
 
 private fun requireBoundedPlainValue(value: String, maxPlainCardBytes: Int = MAX_PLAIN_CARD_BYTES) {
-    if (value.toByteArray(Charsets.UTF_8).size > maxPlainCardBytes) {
+    if (value.length > maxPlainCardBytes || value.toByteArray(Charsets.UTF_8).size > maxPlainCardBytes) {
         throw ProtonMalformedContactResponse()
     }
 }
 
 private const val MAX_PLAIN_CARD_BYTES = 10 * 1_024 * 1_024
+private const val MAX_PHYSICAL_LINES = 200_000
+private const val MAX_LOGICAL_LINES = 50_000
 
 /** Payload-free work counters let regressions verify linear unfolding without timing thresholds. */
 internal data class VCardUnfoldingResult(
@@ -446,8 +487,8 @@ internal fun unfoldBoundedVCard(
     raw: String,
     maxBytes: Int = MAX_PLAIN_CARD_BYTES,
     maxLogicalLineChars: Int = MAX_PLAIN_CARD_BYTES,
-    maxPhysicalLines: Int = 200_000,
-    maxLogicalLines: Int = 50_000,
+    maxPhysicalLines: Int = MAX_PHYSICAL_LINES,
+    maxLogicalLines: Int = MAX_LOGICAL_LINES,
 ): VCardUnfoldingResult {
     require(maxBytes > 0 && maxLogicalLineChars > 0 && maxPhysicalLines > 0 && maxLogicalLines > 0)
     fun bounded(condition: Boolean) = requireVCardParse(condition, GatewayContactHydrationCategory.VCARD_PARSE_BOUNDS)
@@ -617,6 +658,9 @@ internal class ProtonContactVCardCodec(
             lastName = preferred.lastName,
             displayName = displayName.takeUnless { it == generatedName }.orEmpty(),
             values = normalizedValues,
+            isFavorite = keyedCards.any { (_, plain, fields) ->
+                plain.type == ContactCardType.EncryptedAndSigned && fields.favorite
+            },
             remoteContactId = remote.id.id,
             remoteVCardUid = remoteUids.singleOrNull(),
             preservationEnvelope = PreservationEnvelope(
@@ -755,9 +799,16 @@ internal class ProtonContactVCardCodec(
         var firstName = ""
         var lastName = ""
         var uid = ""
+        var favorite = false
         val values = mutableListOf<ContactValue>()
         val unknown = mutableListOf<String>()
         val nextFamilyOrder = mutableMapOf<ContactValueKind, Int>()
+
+        fun takeFamilyOrder(kind: ContactValueKind): Int {
+            val order = nextFamilyOrder.getOrDefault(kind, 0)
+            nextFamilyOrder[kind] = order + 1
+            return order
+        }
 
         fun addParsedValue(
             kind: ContactValueKind,
@@ -767,14 +818,12 @@ internal class ProtonContactVCardCodec(
             components: Map<String, String> = emptyMap(),
             preservationKey: String? = content.preservationKey,
         ) {
-            val familyOrder = nextFamilyOrder.getOrDefault(kind, 0)
-            nextFamilyOrder[kind] = familyOrder + 1
             addValue(
                 target = values,
                 kind = kind,
                 value = value,
                 content = content,
-                familyOrder = familyOrder,
+                familyOrder = takeFamilyOrder(kind),
                 label = label,
                 components = components,
                 preservationKey = preservationKey,
@@ -789,6 +838,14 @@ internal class ProtonContactVCardCodec(
                 "BEGIN", "END", "VERSION", "PRODID" -> Unit
                 "UID" -> uid = value
                 "FN" -> displayName = value
+                FAVORITE_PROPERTY -> if (line.equals(FAVORITE_LINE, ignoreCase = true)) {
+                    // v29 counted this marker in the source keys of subsequent unknown properties.
+                    takeFamilyOrder(ContactValueKind.UNKNOWN_VCARD_PROPERTY)
+                    favorite = true
+                } else {
+                    unknown += line
+                    addParsedValue(ContactValueKind.UNKNOWN_VCARD_PROPERTY, value, content, label = content.property)
+                }
                 "X-CONTAKO-AUTO-FN" -> if (generatedName == null) {
                     addParsedValue(ContactValueKind.UNKNOWN_VCARD_PROPERTY, value, content, label = content.property)
                 }
@@ -901,7 +958,7 @@ internal class ProtonContactVCardCodec(
                 }
             }
         }
-        return ParsedCard(uid, firstName, lastName, displayName, values, unknown, generatedName, explicitName)
+        return ParsedCard(uid, firstName, lastName, displayName, values, unknown, generatedName, explicitName, favorite)
     }
 
     private fun buildSignedProperties(contact: CanonicalContact, uid: String): List<String> = buildList {
@@ -928,6 +985,7 @@ internal class ProtonContactVCardCodec(
     }
 
     private fun buildPrivateProperties(contact: CanonicalContact, uid: String): List<String> = buildList {
+        if (contact.isFavorite) add(FAVORITE_LINE)
         // Application extensions follow Proton's private-field partition; the public FN stays signed.
         val generatedName = contact.displayName.isBlank() && contact.remoteDisplayName().isNotBlank()
         val explicitName = contact.displayName.isNotBlank() && hasPreservedAutoNameMarker(contact)
@@ -1341,6 +1399,7 @@ internal class ProtonContactVCardCodec(
         }.toSet()
         return lines.filter { line ->
             val content = contentLine(line) ?: return@filter false
+            if (line.equals(FAVORITE_LINE, ignoreCase = true)) return@filter false
             if (content.property == "X-CONTAKO-AUTO-FN" && generatedName != null) return@filter false
             if (content.property == "X-CONTAKO-EXPLICIT-FN" && explicitName != null) return@filter false
             content.property !in MANAGED_AND_STRUCTURAL_PROPERTIES ||
@@ -1538,10 +1597,11 @@ internal class ProtonContactVCardCodec(
         }
     }
 
-    private fun String.indexOfOutsideQuotes(delimiter: Char): Int {
+    private fun String.indexOfOutsideQuotes(delimiter: Char, start: Int = 0): Int {
         var quoted = false
         var escaped = false
-        forEachIndexed { index, character ->
+        for (index in start until length) {
+            val character = this[index]
             when {
                 escaped -> escaped = false
                 character == '\\' && quoted -> escaped = true
@@ -1557,12 +1617,11 @@ internal class ProtonContactVCardCodec(
         val result = mutableListOf<String>()
         var start = 0
         while (start <= length) {
-            val relative = substring(start).indexOfOutsideQuotes(delimiter)
-            if (relative < 0) {
+            val index = indexOfOutsideQuotes(delimiter, start)
+            if (index < 0) {
                 result += substring(start)
                 break
             }
-            val index = start + relative
             result += substring(start, index)
             start = index + 1
         }
@@ -1656,6 +1715,7 @@ internal class ProtonContactVCardCodec(
         val unknownLines: List<String>,
         val generatedDisplayName: String? = null,
         val explicitDisplayName: String? = null,
+        val favorite: Boolean = false,
     )
 
     private companion object {

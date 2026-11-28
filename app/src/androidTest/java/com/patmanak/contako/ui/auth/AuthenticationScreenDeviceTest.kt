@@ -35,6 +35,29 @@ class AuthenticationScreenDeviceTest {
 
     private val capturedSecrets = mutableListOf<CharArray>()
 
+    @Test fun restrictedAccountShowsProtonAccountLinkAndAllowsReturningToSignIn() {
+        var returned = false
+        composeRule.setContent {
+            ContakoTheme {
+                AuthenticationScreen(AuthenticationUiState(AuthenticationDestination.SIGN_IN_RESTRICTED),
+                    ::capturePair, ::captureOne, ::captureOne) { returned = true }
+            }
+        }
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.auth_restricted_title)).assertIsDisplayed()
+        composeRule.onNodeWithText("account.proton.me").assertIsDisplayed()
+        composeRule.onNodeWithTag(AuthenticationTestTags.SIGN_IN_SUBMIT).assertDoesNotExist()
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.auth_back_to_sign_in)).performClick()
+        composeRule.runOnIdle { assertTrue(returned) }
+    }
+
+    @Test fun secureStorageRecoveryOffersAnExplicitRetry() {
+        var retried = false
+        composeRule.setContent { ContakoTheme { ProtectedStorageRecoveryScreen { retried = true } } }
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.protected_storage_unavailable)).assertIsDisplayed()
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.sync_item_retry)).performClick()
+        composeRule.runOnIdle { assertTrue(retried) }
+    }
+
     @Test
     fun signInDisplaysTheContakoOctopusBrand() {
         composeRule.setContent {

@@ -138,7 +138,7 @@ class ContactSyncDetailViewModelTest {
         override suspend fun saveContactWithGroupAssignments(contact: CanonicalContact, assignments: Set<ContactGroupAssignment>,
             managedGroupIds: Set<String>, baseline: ContactEditBaseline?): SaveResult<CanonicalContact> = error("No write")
         override suspend fun deleteContact(accountId: String, contactId: String) = error("No write")
-        override suspend fun saveGroup(group: ContactGroup): SaveResult<ContactGroup> = error("No write")
+        override suspend fun saveGroup(group: ContactGroup, baseline: ContactGroup?): SaveResult<ContactGroup> = error("No write")
         override suspend fun deleteGroup(accountId: String, groupId: String) = error("No write")
     }
 }

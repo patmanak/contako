@@ -46,6 +46,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.password
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -83,6 +86,12 @@ internal fun AuthenticationScreen(
                 title = stringResource(R.string.auth_human_title),
                 body = stringResource(R.string.auth_human_unavailable),
                 onBack = onCancel,
+            )
+            AuthenticationDestination.SIGN_IN_RESTRICTED -> LimitationContent(
+                title = stringResource(R.string.auth_restricted_title),
+                body = stringResource(R.string.auth_restricted_body),
+                onBack = onCancel,
+                showAccountLink = true,
             )
             AuthenticationDestination.SIGN_OUT_RECOVERY,
             AuthenticationDestination.READY -> Unit
@@ -404,11 +413,16 @@ private fun AuthenticationMessage(message: AuthenticationMessage?) {
 }
 
 @Composable
-private fun LimitationContent(title: String, body: String, onBack: () -> Unit) {
+private fun LimitationContent(title: String, body: String, onBack: () -> Unit, showAccountLink: Boolean = false) {
     AuthenticationColumn {
         Icon(Icons.Default.Lock, contentDescription = null)
         Text(title, style = MaterialTheme.typography.headlineSmall)
         Text(body, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (showAccountLink) {
+            Text(buildAnnotatedString {
+                withLink(LinkAnnotation.Url("https://account.proton.me")) { append("account.proton.me") }
+            }, color = MaterialTheme.colorScheme.primary)
+        }
         TextButton(onClick = onBack) { Text(stringResource(R.string.auth_back_to_sign_in)) }
     }
 }
@@ -439,6 +453,7 @@ internal fun AuthenticationDestination.requiresAuthenticationBackCleanup(): Bool
     AuthenticationDestination.CODE,
     AuthenticationDestination.PASSWORD,
     AuthenticationDestination.SECURITY_KEY_UNSUPPORTED,
+    AuthenticationDestination.SIGN_IN_RESTRICTED,
     AuthenticationDestination.HUMAN_VERIFICATION_UNAVAILABLE,
     -> true
     AuthenticationDestination.RESTORING,

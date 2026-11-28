@@ -108,7 +108,7 @@ class ProjectInvariantTest {
         assertTrue(catalog.contains("protonCore = \"36.8.0\""))
         assertEquals(23, Regex("module = \"me\\.proton\\.core:").findAll(catalog).count())
         assertEquals(23, Regex("implementation\\(libs\\.proton\\.(?!golib\\))").findAll(build).count())
-        assertTrue(catalog.contains("protonGolib = \"2.10.0-2-go1.27.1-16k-linux2\""))
+        assertTrue(catalog.contains("protonGolib = \"2.11.1-go1.27.4-16k-linux2\""))
         assertTrue(catalog.contains("module = \"com.patmanak.contako.crypto:android-golib\""))
         assertTrue(build.contains("requested.group == \"me.proton.crypto\" && requested.name == \"android-golib\""))
         assertTrue(build.contains("strictly(libs.versions.protonGolib.get())"))
@@ -343,7 +343,7 @@ class ProjectInvariantTest {
         assertTrue(extractionRules.contains("<cloud-backup"))
         assertTrue(extractionRules.contains("<device-transfer>"))
 
-        assertTrue(databaseSource.contains("version = 29"))
+        assertTrue(databaseSource.contains("version = 30"))
         assertTrue(databaseSource.contains("exportSchema = true"))
         assertFalse(databaseSource.contains("fallbackToDestructiveMigration"))
         listOf(
@@ -375,6 +375,7 @@ class ProjectInvariantTest {
             "MIGRATION_26_27",
             "MIGRATION_27_28",
             "MIGRATION_28_29",
+            "MIGRATION_29_30",
         )
             .forEach { migration -> assertTrue(databaseSource.contains(migration)) }
         assertTrue(schema.contains("\"version\": 16"))

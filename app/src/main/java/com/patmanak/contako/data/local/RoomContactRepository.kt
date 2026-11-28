@@ -258,12 +258,19 @@ internal class RoomContactRepository(
         if (resolvedId.isBlank()) issues += SaveValidationIssue.LOCAL_ID_GENERATION_FAILED
         if (issues.isNotEmpty()) return RoomCanonicalContactMutationResult.Rejected(issues)
 
-        val requested = contact.copy(id = resolvedId)
         val dao = database.contactDao()
-        val existing = dao.get(requested.accountId, requested.id)
+        val existing = dao.get(contact.accountId, resolvedId)
         if (expectedCanonicalRevision != null && existing?.contact?.revision != expectedCanonicalRevision) {
             return RoomCanonicalContactMutationResult.Stale
         }
+        // A POST can bind the existing row without changing its local edit revision.
+        // A draft supplies editable fields; only the sync engine owns an existing peer identity.
+        val requested = if (existing == null) contact.copy(id = resolvedId) else contact.copy(
+            id = resolvedId,
+            remoteContactId = existing.contact.remoteContactId,
+            remoteVCardUid = existing.contact.remoteVCardUid,
+            remoteVersion = existing.contact.remoteVersion,
+        )
 
         checkpoint(LocalMutationCheckpoint.CONTACT_SAVE_BEFORE_MUTATION)
         if (
@@ -636,15 +643,26 @@ internal class RoomContactRepository(
         return RoomObservedGroupRowMutationResult.Applied(revision)
     }
 
-    override suspend fun saveGroup(group: ContactGroup): SaveResult<ContactGroup> = withContext(ioDispatcher) {
-        val result = database.withTransaction { saveGroupInCurrentTransaction(group) }
+    override suspend fun saveGroup(group: ContactGroup, baseline: ContactGroup?): SaveResult<ContactGroup> = withContext(ioDispatcher) {
+        val result = database.withTransaction { saveGroupInCurrentTransaction(group, baseline) }
         if (result is SaveResult.Saved) checkpoint(LocalMutationCheckpoint.GROUP_SAVE_AFTER_COMMIT)
         result
     }
 
-    private suspend fun saveGroupInCurrentTransaction(group: ContactGroup): SaveResult<ContactGroup> {
+    private suspend fun saveGroupInCurrentTransaction(group: ContactGroup, baseline: ContactGroup? = null): SaveResult<ContactGroup> {
         check(database.inTransaction()) { "A caller-owned Room transaction is required" }
         val resolvedId = group.id.ifBlank(idFactory)
+        val existing = database.contactGroupDao().get(group.accountId, resolvedId)
+        if (baseline != null) {
+            val current = existing?.toDomain()
+            // Remote email assignments can change without advancing the group metadata revision.
+            if (current == null || current.isDeleted || baseline.isDeleted ||
+                baseline.accountId != current.accountId || baseline.id != current.id ||
+                current.revision != baseline.revision || current.name != baseline.name ||
+                current.color != baseline.color || current.conflictState != baseline.conflictState ||
+                current.memberships.toSet() != baseline.memberships.toSet()
+            ) return SaveResult.Rejected(setOf(SaveValidationIssue.STALE_GROUP_EDIT))
+        }
         val issues = buildSet {
             if (group.accountId.isBlank()) add(SaveValidationIssue.BLANK_ACCOUNT_ID)
             if (group.name.isBlank()) add(SaveValidationIssue.BLANK_GROUP_NAME)
@@ -670,7 +688,6 @@ internal class RoomContactRepository(
 
         checkpoint(LocalMutationCheckpoint.GROUP_SAVE_BEFORE_MUTATION)
         val requested = group.copy(id = resolvedId)
-        val existing = database.contactGroupDao().get(requested.accountId, requested.id)
         val now = clock()
         val committed = requested.copy(
             revision = (existing?.group?.revision ?: 0L) + 1L,
@@ -772,10 +789,12 @@ internal class RoomContactRepository(
     ) {
         val dao = database.outboxDao()
         val existing = dao.get(accountId, type.name, aggregateId)
-        val ambiguousCreation = remoteIdentity == null && existing != null &&
-            (existing.requiresReconciliation ||
-                (existing.remoteIdentity == null && existing.operation == MutationOperation.UPSERT.name &&
-                    existing.state == DurableMutationState.IN_FLIGHT.name))
+        val pendingCreationProof = existing?.takeIf {
+            it.remoteIdentity == remoteIdentity && (remoteIdentity == null ||
+                (type == AggregateType.CONTACT && remoteVersion == null && it.remoteVersion == null)) &&
+                (it.requiresReconciliation || (remoteIdentity == null && it.operation == MutationOperation.UPSERT.name &&
+                    it.state == DurableMutationState.IN_FLIGHT.name))
+        }
         val evidence = LocalWriteEvidenceFactory.capture(
             revision = revision,
             deviceWallClockEpochMillis = now,
@@ -794,8 +813,9 @@ internal class RoomContactRepository(
                 blockedReason = blockedReason,
                 remoteIdentity = remoteIdentity,
                 remoteVersion = remoteVersion,
-                requiresReconciliation = ambiguousCreation,
-                lastAttemptAtEpochMillis = existing?.lastAttemptAtEpochMillis.takeIf { ambiguousCreation },
+                requiresReconciliation = pendingCreationProof != null,
+                lastAttemptAtEpochMillis = pendingCreationProof?.lastAttemptAtEpochMillis,
+                nextAttemptAtEpochMillis = pendingCreationProof?.nextAttemptAtEpochMillis ?: 0,
                 idempotencyKey = "$accountId:${type.name}:$aggregateId:$revision:${operation.name}",
                 deviceElapsedRealtimeMillis = evidence.deviceElapsedRealtimeMillis,
                 serverOffsetMillis = evidence.serverOffsetMillis,
@@ -886,6 +906,7 @@ internal fun ContactWithValues.toDomain(): CanonicalContact = CanonicalContact(
     pendingMutationRevision = contact.pendingMutationRevision,
     conflictState = contact.conflictState,
     isDeleted = contact.isDeleted,
+    isFavorite = contact.isFavorite,
 )
 
 internal fun CanonicalContact.toEntity() = ContactEntity(
@@ -905,6 +926,7 @@ internal fun CanonicalContact.toEntity() = ContactEntity(
     pendingMutationRevision = pendingMutationRevision,
     conflictState = conflictState,
     isDeleted = isDeleted,
+    isFavorite = isFavorite,
 )
 
 internal fun ContactValue.toEntity(contact: CanonicalContact): ContactValueEntity =

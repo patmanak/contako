@@ -180,7 +180,7 @@ class HeterogeneousWireImportRecoveryDeviceTest {
                 val source = card(index, malformed = index == 26 && rejectCard)
                 return ContactWithCards(remoteContact(index), listOf(ContactCard.Signed(source, "synthetic-signature")))
             }
-            override suspend fun create(userId: UserId, cards: List<ContactCard>): Contact = error("Unexpected import write")
+            override suspend fun create(userId: UserId, cards: List<ContactCard>): ContactId = error("Unexpected import write")
             override suspend fun update(userId: UserId, contactId: ContactId, cards: List<ContactCard>): Contact =
                 error("Unexpected import write")
             override suspend fun delete(userId: UserId, contactId: ContactId): Unit = error("Unexpected import delete")

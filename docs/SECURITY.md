@@ -61,9 +61,19 @@ Missing evidence MUST NOT be interpreted as an empty partition.
 ## Authentication and verification
 
 Session invalidation rejects late callbacks from an earlier login/session generation.
+An HTTP 401 on the refresh operation itself MUST exit to reauthentication.
+Pending contact edits MUST survive reauthentication by the same owner.
+Account restrictions and human verification take distinct user-facing paths.
+Raw Proton error text MUST NOT enter diagnostics. A diagnostic export MUST
+contain only events recorded for its current account.
 One-password TOTP login may hold one mutable in-memory password copy, bound to the
 session and a five-minute expiry. Consumption, cancellation, replacement and expiry
 clear it. Two-password accounts still require their distinct mailbox password.
+
+When protected storage is unavailable, foreground and background operations
+MUST wait for recovery before opening the Proton runtime. Retry MUST use the
+existing Android Keystore key when available. Recovery MUST NOT downgrade to
+unprotected storage.
 
 The human-verification bridge checks exact HTTPS origin, main frame, generation,
 lifetime and message bounds using AndroidX WebKit. Unsupported providers receive

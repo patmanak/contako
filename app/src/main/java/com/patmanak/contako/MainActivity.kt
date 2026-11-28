@@ -40,6 +40,7 @@ import com.patmanak.contako.ui.auth.AuthenticationScreen
 import com.patmanak.contako.ui.auth.AuthenticationViewModel
 import com.patmanak.contako.ui.auth.HumanVerificationScreen
 import com.patmanak.contako.ui.auth.SignOutRecoveryScreen
+import com.patmanak.contako.ui.auth.ProtectedStorageRecoveryScreen
 import com.patmanak.contako.ui.auth.AuthenticatedAccountEffect
 import com.patmanak.contako.ui.locale.AndroidLanguagePreferenceStore
 import com.patmanak.contako.ui.theme.ContakoTheme
@@ -54,6 +55,7 @@ class MainActivity : ComponentActivity() {
     private val openSyncRequested = MutableStateFlow(false)
     private val contactsPermissionAction = MutableStateFlow(ContactsPermissionAction.REQUEST)
     private lateinit var authenticatedSyncLifecycle: AuthenticatedSyncLifecycle
+    private var protectedStorageAvailable by mutableStateOf(false)
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AndroidLanguagePreferenceStore.localizedContext(newBase))
@@ -67,7 +69,7 @@ class MainActivity : ComponentActivity() {
         refreshContactsPermissionState()
         val contakoApplication = application as ContakoApplication
         authenticatedSyncLifecycle = AuthenticatedSyncLifecycle(
-            onAccountReady = contakoApplication.syncSchedulingPolicy::onAccountReady,
+            onAccountReady = { contakoApplication.syncSchedulingPolicy.onAccountReady() },
             onAuthenticatedStartup = {
                 contakoApplication.retryMissingAndroidProvisioning()
                 contakoApplication.syncSchedulingPolicy.onAppStartup()
@@ -89,6 +91,10 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
             }
             ContakoTheme(themeMode = themeMode, systemDarkTheme = systemDarkTheme) {
+                if (!protectedStorageAvailable) {
+                    ProtectedStorageRecoveryScreen(::startVisibleRuntime)
+                    return@ContakoTheme
+                }
                 val notificationsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
                     application.refreshSyncNotification()
                 }
@@ -251,6 +257,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        startVisibleRuntime()
+    }
+
+    private fun startVisibleRuntime() {
+        protectedStorageAvailable = (application as ContakoApplication).startProtectedRuntime()
+        if (!protectedStorageAvailable) return
         (application as ContakoApplication).refreshSyncNotification()
         (application as ContakoApplication).syncSchedulingPolicy.onForegroundChanged(true)
         refreshContactsPermissionState()
@@ -258,7 +270,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        (application as ContakoApplication).syncSchedulingPolicy.onForegroundChanged(false)
+        if (protectedStorageAvailable) (application as ContakoApplication).syncSchedulingPolicy.onForegroundChanged(false)
         super.onStop()
     }
 
@@ -281,7 +293,7 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshContactsPermissionState() {
         val granted = hasContactsPermission()
-        if (granted != contactsPermissionGranted.value && ::authenticatedSyncLifecycle.isInitialized) {
+        if (granted != contactsPermissionGranted.value && protectedStorageAvailable) {
             (application as ContakoApplication).invalidateAndroidAvailability()
         }
         contactsPermissionGranted.value = granted

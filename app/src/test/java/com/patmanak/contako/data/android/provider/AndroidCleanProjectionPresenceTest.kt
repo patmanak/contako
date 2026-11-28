@@ -10,9 +10,12 @@ class AndroidCleanProjectionPresenceTest {
         "CLEAN", "NONE", "NONE", "ADOPTED",
     )
     private val raw = AndroidOwnedRawContact(42, "contact", "source", false, false, 7)
+    private val favorites = mapOf("contact" to false)
 
     @Test fun exactOwnedMetadataAllowsSkippingWithoutDataOrPhotoProof() {
-        assertEquals(setOf("contact"), cleanProjectionIdsWithOwnedMetadata(listOf(ledger), listOf(raw)))
+        assertEquals(setOf("contact"), cleanProjectionIdsWithOwnedMetadata(listOf(ledger), listOf(raw), favorites))
+        assertEquals(emptySet<String>(), cleanProjectionIdsWithOwnedMetadata(listOf(ledger), listOf(raw), emptyMap()))
+        assertEquals(emptySet<String>(), cleanProjectionIdsWithOwnedMetadata(listOf(ledger), listOf(raw.copy(isFavorite = true)), favorites))
     }
 
     @Test fun missingDirtyDeletedReboundOrAmbiguousRowsCannotHideAProjectionObligation() {
@@ -23,8 +26,8 @@ class AndroidCleanProjectionPresenceTest {
             listOf(raw.copy(canonicalContactIdClaim = null)), listOf(raw, raw),
         )
         observations.forEach { metadata ->
-            assertEquals(emptySet<String>(), cleanProjectionIdsWithOwnedMetadata(listOf(ledger), metadata))
+            assertEquals(emptySet<String>(), cleanProjectionIdsWithOwnedMetadata(listOf(ledger), metadata, favorites))
         }
-        assertEquals(emptySet<String>(), cleanProjectionIdsWithOwnedMetadata(listOf(ledger.copy(sourceIdentity = null)), listOf(raw)))
+        assertEquals(emptySet<String>(), cleanProjectionIdsWithOwnedMetadata(listOf(ledger.copy(sourceIdentity = null)), listOf(raw), favorites))
     }
 }

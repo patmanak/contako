@@ -232,7 +232,7 @@ class DeletionRecoveryViewModelTest {
         override suspend fun saveContactWithGroupAssignments(contact: CanonicalContact, assignments: Set<ContactGroupAssignment>,
             managedGroupIds: Set<String>, baseline: ContactEditBaseline?): SaveResult<CanonicalContact> = forbidden()
         override suspend fun deleteContact(accountId: String, contactId: String) = forbidden()
-        override suspend fun saveGroup(group: ContactGroup): SaveResult<ContactGroup> = forbidden()
+        override suspend fun saveGroup(group: ContactGroup, baseline: ContactGroup?): SaveResult<ContactGroup> = forbidden()
         override suspend fun deleteGroup(accountId: String, groupId: String) = forbidden()
     }
 }

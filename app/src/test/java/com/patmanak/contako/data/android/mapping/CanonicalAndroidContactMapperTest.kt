@@ -12,6 +12,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CanonicalAndroidContactMapperTest {
+    @Test fun `star-only edits are durable while unrelated Android edits retain a newer canonical star`() {
+        val base = contact(values = listOf(value("phone", ContactValueKind.PHONE, "01234")))
+        val old = mapper.project(base).withProviderIds()
+        val starred = old.copy(isFavorite = true)
+        val addition = mapper.applyControlledDelta(base, old, starred)
+        assertTrue(addition.hasChanges)
+        assertTrue(addition.contact.isFavorite)
+        assertEquals(base.values, addition.contact.values)
+        assertNotEquals(mapper.fingerprint(old), mapper.fingerprint(starred))
+
+        val rename = old.copy(rows = old.rows.map {
+            if (it.kind == AndroidRowKind.PHONE) it.copy(value = "56789") else it
+        })
+        val newerCanonical = base.copy(isFavorite = true)
+        val merged = mapper.applyControlledDelta(newerCanonical, old, rename)
+        assertTrue(merged.contact.isFavorite)
+        assertEquals("56789", merged.contact.values.single().value)
+        assertFalse(mapper.applyControlledDelta(newerCanonical, starred, old).contact.isFavorite)
+        val plan = mapper.planProjection(old, newerCanonical)
+        assertTrue(plan.favoriteChanged)
+        assertTrue(plan.operations.isEmpty())
+        assertFalse(mapper.planProjection(starred, newerCanonical).favoriteChanged)
+    }
+
     @Test fun `aggregate photo preference is not a canonical edit or projection obligation`() {
         val canonical = contact(values = listOf(value("photo", ContactValueKind.PHOTO, binaryReference = "owned-photo")))
         val baseline = mapper.project(canonical).withProviderIds()
@@ -929,6 +953,47 @@ class CanonicalAndroidContactMapperTest {
     }
 
     @Test
+    fun `native note edit preserves canonical preferences awaiting projection`() {
+        for (kind in listOf(ContactValueKind.PHONE, ContactValueKind.EMAIL, ContactValueKind.POSTAL_ADDRESS)) {
+            val a = value("a", kind, "a", primary = true, metadata = mapOf("vcardPref" to "1"))
+            val b = value("b", kind, "b", order = 1, metadata = mapOf("vcardPref" to "4"))
+            val note = value("note", ContactValueKind.NOTE, "old note")
+            val original = contact(listOf(a, b, note))
+            val baseline = mapper.project(original).withProviderIds()
+            val current = original.copy(values = listOf(
+                a.copy(isPrimary = false, metadata = mapOf("vcardPref" to "4")),
+                b.copy(isPrimary = true, metadata = mapOf("vcardPref" to "1")), note,
+            ))
+            val observed = baseline.copy(rows = baseline.rows.replace(baseline.row(AndroidRowKind.NOTE).copy(value = "new note")))
+            val delta = mapper.applyControlledDelta(current, baseline, observed)
+            assertEquals(kind.name, current.valuesOf(kind), delta.contact.valuesOf(kind))
+            assertEquals("new note", delta.contact.valuesOf(ContactValueKind.NOTE).single().value)
+            assertEquals(setOf("note"), delta.changedValueIds)
+        }
+    }
+
+    @Test
+    fun `phonetic edit preserves a display-only name and an unprojected canonical rename`() {
+        val canonical = contact(emptyList()).copy(firstName = "", lastName = "")
+        val desired = mapper.project(canonical).withProviderIds()
+        val name = desired.row(AndroidRowKind.STRUCTURED_NAME)
+        val split = name.copy(components = name.components + mapOf(
+            AndroidComponent.GIVEN_NAME to "Ada", AndroidComponent.FAMILY_NAME to "Lovelace",
+        ))
+        val readback = desired.copy(rows = desired.rows.replace(split))
+        val changed = split.copy(components = split.components + (AndroidComponent.PHONETIC_GIVEN_NAME to "Ay-da"))
+        val observed = readback.copy(rows = readback.rows.replace(changed))
+        for (current in listOf(canonical, canonical.copy(displayName = "New alias", firstName = "New given"))) {
+            val result = mapper.applyControlledDelta(current, readback, observed).contact
+            assertEquals(current.displayName, result.displayName)
+            assertEquals(current.firstName, result.firstName)
+            assertEquals("", result.lastName)
+            assertTrue(result.valuesOf(ContactValueKind.STRUCTURED_NAME).isEmpty())
+            assertEquals("Ay-da", result.valuesOf(ContactValueKind.PHONETIC_NAME).single().components["given"])
+        }
+    }
+
+    @Test
     fun `unambiguous super-primary changes only repeatable family preference`() {
         val contact = contact(values = listOf(
             value("email-a", ContactValueKind.EMAIL, "a@example.test", primary = true),
@@ -944,8 +1009,12 @@ class CanonicalAndroidContactMapperTest {
             }
         })
 
-        val result = mapper.applyControlledDelta(contact, baseline, observed).contact
+        val newer = contact.copy(values = contact.values.map {
+            if (it.id == "email-a") it.copy(value = "updated@example.test") else it
+        })
+        val result = mapper.applyControlledDelta(newer, baseline, observed).contact
 
+        assertEquals("updated@example.test", result.values.single { it.id == "email-a" }.value)
         assertFalse(result.values.single { it.id == "email-a" }.isPrimary)
         assertTrue(result.values.single { it.id == "email-b" }.isPrimary)
         assertEquals("2", result.values.single { it.id == "email-a" }.metadata["vcardPref"])

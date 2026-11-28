@@ -15,8 +15,14 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 SOURCE = Path(__file__).resolve().parent
 WORK = SOURCE / 'build'
-VERSION = '2.10.0-2-go1.27.1-16k-linux2'
+VERSION = '2.11.1-go1.27.4-16k-linux2'
 ABIS = {'arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64'}
+REQUIRED_MODULES = {
+    'github.com/ProtonMail/gopenpgp/v2': 'v2.11.1-proton',
+    'github.com/ProtonMail/go-crypto': 'v1.5.2-proton',
+    'github.com/ProtonMail/go-srp': 'v0.0.7',
+    'github.com/cloudflare/circl': 'v1.6.3',
+}
 
 
 def elf_page_layout(data, abi):
@@ -98,8 +104,36 @@ def api(aar, label, java_home):
         raise ValueError('PROTON_API_MISSING')
     javap = str(java_home / 'bin' / ('javap.exe' if os.name == 'nt' else 'javap'))
     output = command([javap, '-public', '-classpath', str(jar), *classes])
-    return '\n'.join(sorted(line.strip() for line in output.splitlines()
-                           if line.strip() and not line.startswith('Compiled from') and line.strip() != '}'))
+    return public_class_signatures(output)
+
+
+def public_class_signatures(javap_output):
+    """Keep members with their declaring class while ignoring declaration order."""
+    classes = {}
+    members = None
+    for raw in javap_output.splitlines():
+        line = raw.strip()
+        if line.endswith('{'):
+            members = classes[line] = []
+        elif line == '}':
+            members = None
+        elif line and not line.startswith('Compiled from'):
+            if members is None:
+                raise ValueError('PROTON_API_MISSING')
+            members.append(line)
+    if not classes:
+        raise ValueError('PROTON_API_MISSING')
+    return '\n'.join('\n'.join([cls, *sorted(classes[cls]), '}']) for cls in sorted(classes))
+
+
+def checked_module_graph(metadata):
+    graph = {path: {'path': path, 'version': version, 'sum': checksum}
+             for path, version, checksum in re.findall(r'^\s+dep\s+(\S+)\s+(\S+)\s+(\S+)$', metadata, re.M)}
+    if any(graph.get(module, {}).get('version') != version for module, version in REQUIRED_MODULES.items()):
+        raise ValueError('NATIVE_CRYPTO_MODULE_VERSION_MISMATCH')
+    if 'github.com/ProtonMail/pm-key-transparency-go-client' in graph:
+        raise ValueError('UNUSED_KEY_TRANSPARENCY_MODULE_LINKED')
+    return graph
 
 
 def read_json_stream(raw):
@@ -152,29 +186,19 @@ def main():
         library = WORK / (abi + '.so')
         library.write_bytes(contents[entry])
         metadata = command([str(args.go), 'version', '-m', str(library)])
-        if not metadata.splitlines()[0].endswith(': go1.27.1'):
+        if not metadata.splitlines()[0].endswith(': go1.27.4'):
             raise ValueError('NATIVE_GO_VERSION_MISMATCH')
         layout = elf_page_layout(contents[entry], abi)
-        native.append({'entry': entry, 'sha256': sha(contents[entry]), 'go': '1.27.1', **layout})
-        for path, version, checksum in re.findall(r'^\s+dep\s+(\S+)\s+(\S+)\s+(\S+)$', metadata, re.M):
-            value = {'path': path, 'version': version, 'sum': checksum}
+        native.append({'entry': entry, 'sha256': sha(contents[entry]), 'go': '1.27.4', **layout})
+        for path, value in checked_module_graph(metadata).items():
             if path in modules and modules[path] != value:
                 raise ValueError('ABI_MODULE_GRAPH_MISMATCH')
             modules[path] = value
     actual_abis = {n.split('/')[1] for n in contents if n.startswith('jni/') and n.endswith('.so')}
     if actual_abis != ABIS:
         raise ValueError('NATIVE_ARCHITECTURE_MISMATCH')
-    for module, version in {
-        'github.com/ProtonMail/gopenpgp/v2': 'v2.10.0-proton',
-        'github.com/ProtonMail/go-crypto': 'v1.4.1-proton',
-        'github.com/ProtonMail/go-srp': 'v0.0.7',
-    }.items():
-        if modules.get(module, {}).get('version') != version:
-            raise ValueError('PROTON_CRYPTO_VERSION_CHANGED')
-    if 'github.com/ProtonMail/pm-key-transparency-go-client' in modules:
-        raise ValueError('UNUSED_KEY_TRANSPARENCY_MODULE_LINKED')
     module_directories = {m['Path']: Path(m['Dir']) for m in read_json_stream((WORK / 'modules.json').read_text()) if 'Dir' in m}
-    legal_modules = {**modules, 'Go': {'path': 'Go', 'version': '1.27.1'}}
+    legal_modules = {**modules, 'Go': {'path': 'Go', 'version': '1.27.4'}}
     for module in sorted(legal_modules):
         directory = args.go.resolve().parents[1] if module == 'Go' else module_directories[module]
         licenses = sorted(p for p in directory.iterdir() if p.is_file() and
@@ -204,7 +228,7 @@ def main():
     pom = repository / ('android-golib-' + VERSION + '.pom')
     pom.write_bytes(canonical_text((SOURCE / 'golib.pom').read_bytes()))
     print(json.dumps({'aar_sha256': sha(output), 'pom_sha256': sha(pom.read_bytes()),
-                      'public_api_equal': True, 'native_architectures': len(native), 'go': '1.27.1'}))
+                      'public_api_equal': True, 'native_architectures': len(native), 'go': '1.27.4'}))
 
 
 if __name__ == '__main__':

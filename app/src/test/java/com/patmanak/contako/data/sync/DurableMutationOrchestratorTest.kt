@@ -197,6 +197,16 @@ class DurableMutationOrchestratorTest {
         assertEquals(null, store.current)
     }
 
+    @Test fun cancellationReportedAfterDispatchRequiresReadbackWithoutConsumingAnAttempt() = runTest {
+        val store = FakeMutationStore(command(attemptCount = 0))
+        val result = orchestrator(store, prepare = { success(MutationPreparation.UploadAllowed) },
+            upload = { GatewayOutcome.Failure(GatewayFailureCategory.CANCELLED) }).drain(ACCOUNT, 1_000)
+        assertTrue(result.cancelled)
+        val retained = requireNotNull(store.current)
+        assertTrue(retained.requiresReconciliation)
+        assertEquals(0, retained.attemptCount)
+    }
+
     @Test
     fun `03-CANCEL cancellation at both safe write boundaries preserves pending intent`() = runTest {
         listOf(1, 3).forEach { cancelAtCheck ->

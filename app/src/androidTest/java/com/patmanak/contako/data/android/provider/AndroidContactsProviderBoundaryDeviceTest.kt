@@ -35,6 +35,7 @@ import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -103,6 +104,41 @@ class AndroidContactsProviderBoundaryDeviceTest {
         assertEquals(listOf(primaryRawId), page.observations.map { it.rawContact.rawContactId })
         assertEquals(listOf(primaryDataId), page.observations.single().dataRows.map { it.dataRowId })
         assertEquals(null, page.nextAfterRawContactId)
+    }
+
+    @Test
+    fun oversizedContactRetainsOnlyVerifiedRawMetadataAndLaterRowsAreReadable() {
+        val first = insertRawContact(primaryAccount, "first-source")
+        val dense = insertRawContact(primaryAccount, "dense-source")
+        val last = insertRawContact(primaryAccount, "last-source")
+        insertStructuredName(primaryAccount, first, "First")
+        val lastName = insertStructuredName(primaryAccount, last, "Last")
+        val opaqueRows = Array(129) { index -> ContentValues().apply {
+            put(ContactsContract.Data.RAW_CONTACT_ID, dense)
+            put(ContactsContract.Data.MIMETYPE, "vnd.example.cursor.item/dense-test")
+            put(ContactsContract.Data.DATA1, index.toString())
+        } }
+        assertEquals(opaqueRows.size, context.contentResolver.bulkInsert(
+            syncAdapterUri(ContactsContract.Data.CONTENT_URI, primaryAccount), opaqueRows,
+        ))
+        val account = AndroidProviderAccountName(primaryAccount.name)
+        val reader = AndroidContactsProviderReader(context.contentResolver)
+        fun page(after: Long) = (readAdaptiveAndroidContactPage { limit ->
+            reader.readStableObservationPage(account, after, limit)
+        } as AndroidStableRawContactPageResult.Stable).page
+        assertEquals(first, page(0).nextAfterRawContactId)
+        val oversized = page(first)
+        assertEquals(dense, oversized.oversizedRawContact?.rawContactId)
+        assertEquals(dense, oversized.nextAfterRawContactId)
+        assertTrue(oversized.observations.isEmpty())
+        assertEquals(lastName, page(dense).observations.single().dataRows.single().dataRowId)
+
+        // A version change during the failed Data read invalidates even the skipped locator.
+        val changingReader = AndroidContactsProviderReader(context.contentResolver) {
+            insertStructuredName(primaryAccount, dense, "Concurrent")
+        }
+        assertEquals(AndroidStableRawContactPageResult.ReplanRequired,
+            changingReader.readStableObservationPage(account, first, limit = 1))
     }
 
     @Test
@@ -331,6 +367,75 @@ class AndroidContactsProviderBoundaryDeviceTest {
             writer.applyProjectionPlan(account, rawId, before.version,
                 AndroidExpectedSourceIdentity.Present(SOURCE_ID), SOURCE_ID, noChange))
         assertTrue(reader.readRawContactPage(account).contacts.single().dirty)
+    }
+
+    @Test
+    fun ownedStarProjectsWithoutChangingLinkedSourceAndNativeStarEditIsObserved() = runBlocking {
+        val resolver = context.contentResolver
+        val ownedRaw = insertRawContact(primaryAccount, SOURCE_ID)
+        val foreignRaw = insertRawContact(foreignAccount, FOREIGN_SOURCE_ID)
+        val owner = AndroidProviderAccountName(primaryAccount.name)
+        val foreign = AndroidProviderAccountName(foreignAccount.name)
+        val reader = AndroidContactsProviderReader(resolver)
+        val mapper = CanonicalAndroidContactMapper()
+        val writer = AndroidContactsProviderWriter(resolver)
+        val canonical = CanonicalContact("fixture-account", "linked-star", firstName = "Fixture", displayName = "Fixture")
+        val source = AndroidExpectedSourceIdentity.Present(SOURCE_ID)
+        val version = reader.readRawContactPage(owner).contacts.single().version
+        assertTrue(writer.applyProjectionPlan(owner, ownedRaw, version, source, null,
+            mapper.planProjection(AndroidContactSnapshot(canonical.id, emptyList()), canonical)) is AndroidProviderProjectionResult.Applied)
+        insertStructuredName(foreignAccount, foreignRaw, "Fixture")
+        resolver.update(ContactsContract.AggregationExceptions.CONTENT_URI, ContentValues().apply {
+            put(ContactsContract.AggregationExceptions.TYPE, ContactsContract.AggregationExceptions.TYPE_KEEP_TOGETHER)
+            put(ContactsContract.AggregationExceptions.RAW_CONTACT_ID1, ownedRaw)
+            put(ContactsContract.AggregationExceptions.RAW_CONTACT_ID2, foreignRaw)
+        }, null, null)
+        fun aggregateId(rawId: Long) = resolver.query(ContactsContract.RawContacts.CONTENT_URI,
+            arrayOf(ContactsContract.RawContacts.CONTACT_ID), "${ContactsContract.RawContacts._ID} = ?",
+            arrayOf(rawId.toString()), null)!!.use { check(it.moveToFirst()); it.getLong(0) }
+        val aggregate = aggregateId(ownedRaw)
+        assertEquals(aggregate, aggregateId(foreignRaw))
+        val codec = AndroidProviderRowCodec(AndroidProviderIdentityResolver { claims ->
+            AndroidProviderIdentityResolution.Bound(claims.associate { it.providerRowId to
+                AndroidDurableValueBinding(requireNotNull(it.claimedCanonicalValueId), emptyMap()) })
+        }, AndroidDurablePhotoCapture { _, _, _, _ -> error("Unexpected photo") })
+        fun observe(): Pair<AndroidOwnedRawContact, AndroidContactSnapshot> {
+            val observation = (reader.readStableObservationPage(owner) as AndroidStableRawContactPageResult.Stable)
+                .page.observations.single()
+            val raw = observation.rawContact
+            assertEquals(ownedRaw, raw.rawContactId)
+            return raw to codec.decode(owner, canonical.id, ownedRaw, observation.dataRows, raw.isFavorite)
+        }
+        val (before, snapshot) = observe()
+        val starred = canonical.copy(isFavorite = true)
+        val plan = mapper.planProjection(snapshot, starred)
+        assertTrue(plan.operations.isEmpty())
+        val receipt = writer.applyProjectionPlan(owner, ownedRaw, before.version, source, null, plan)
+        assertTrue(receipt is AndroidProviderProjectionResult.Applied)
+        receipt as AndroidProviderProjectionResult.Applied
+        assertEquals(0, receipt.changedDataRows)
+        assertFalse(receipt.sourceIdentityChanged)
+        assertTrue(receipt.favoriteChanged)
+        val (projectedRaw, projected) = observe()
+        assertEquals(projectedRaw.version, receipt.rawContactVersion)
+        assertTrue(projected.isFavorite)
+        assertEquals(false, projectedRaw.dirty)
+        assertEquals(false, reader.readRawContactPage(foreign).contacts.single().isFavorite)
+        assertEquals(AndroidProviderProjectionResult.NoChangeValidated,
+            writer.applyProjectionPlan(owner, ownedRaw, projectedRaw.version, source, null, mapper.planProjection(projected, starred)))
+
+        assertEquals(1, resolver.update(ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, aggregate),
+            ContentValues().apply { put(ContactsContract.Contacts.STARRED, 0) }, null, null))
+        val (editedRaw, edited) = observe()
+        assertTrue(editedRaw.dirty)
+        val changed = mapper.applyControlledDelta(starred, projected, edited)
+        assertTrue(changed.hasChanges)
+        assertEquals(false, changed.contact.isFavorite)
+        assertEquals(AndroidProviderProjectionResult.ReplanRequired,
+            writer.applyProjectionPlan(owner, ownedRaw, editedRaw.version, source, null, mapper.planProjection(edited, starred)))
+        assertEquals(AndroidProviderAcknowledgementResult.Stale,
+            writer.acknowledgeContactObservation(owner, ownedRaw, editedRaw.version, null, source, canonical.id, true))
+        assertTrue(reader.readRawContactPage(owner).contacts.single().dirty)
     }
 
     @Test
@@ -1458,6 +1563,7 @@ class AndroidContactsProviderBoundaryDeviceTest {
         val applied = actual as AndroidProviderProjectionResult.Applied
         assertEquals(expected.changedDataRows, applied.changedDataRows)
         assertEquals(expected.sourceIdentityChanged, applied.sourceIdentityChanged)
+        assertEquals(expected.favoriteChanged, applied.favoriteChanged)
         assertTrue(requireNotNull(applied.rawContactVersion) >= 0)
     }
 

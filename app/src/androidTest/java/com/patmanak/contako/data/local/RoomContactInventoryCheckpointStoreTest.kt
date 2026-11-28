@@ -32,6 +32,51 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class RoomContactInventoryCheckpointStoreTest {
+    @Test fun emptyAndTargetedDeltasLeaveUnrelatedInventoryRowsIntact() = runBlocking {
+        val database = ContakoDatabase.create(context, "inventory-delta-cost.db")
+        try {
+            val store = RoomContactInventoryCheckpointStore(database)
+            val entries = List(2_000) { index ->
+                com.patmanak.contako.data.proton.ContactInventoryBaseline(RemoteContactId("fixture-$index"),
+                    "Fixture", RemoteVersion("v1"), null, null, emptyList(), emptyList())
+            }
+            fun checkpoint(rows: List<com.patmanak.contako.data.proton.ContactInventoryBaseline>,
+                cursor: String, changed: Set<RemoteContactId>? = null) =
+                com.patmanak.contako.data.proton.ContactInventoryCheckpoint(rows, cursor, 1, 100L, changed)
+            assertTrue(store.compareAndSet(ACCOUNT, null, checkpoint(entries, "start")))
+            val sql = database.openHelper.writableDatabase
+            sql.execSQL("CREATE TABLE measured_writes (operation TEXT, contact_id TEXT)")
+            for ((operation, row) in listOf("INSERT" to "NEW", "DELETE" to "OLD")) {
+                sql.execSQL("CREATE TRIGGER measure_$operation AFTER $operation ON contact_inventory_entries " +
+                    "BEGIN INSERT INTO measured_writes VALUES ('$operation', $row.contact_id); END")
+            }
+            val started = android.os.SystemClock.elapsedRealtime()
+            assertTrue(store.compareAndSet(ACCOUNT, 0, checkpoint(entries, "empty", emptySet())))
+            val elapsed = android.os.SystemClock.elapsedRealtime() - started
+            fun writes() = sql.query("SELECT COUNT(*) FROM measured_writes").use { it.moveToFirst(); it.getInt(0) }
+            assertEquals(0, writes())
+            val changed = entries.first().id
+            val removed = entries.last().id
+            val next = entries.dropLast(1).toMutableList()
+            next[0] = com.patmanak.contako.data.proton.ContactInventoryBaseline(changed, "Changed", RemoteVersion("v2"),
+                null, null, emptyList(), emptyList())
+            val delta = checkpoint(next, "changed", setOf(changed, removed))
+            assertTrue(store.compareAndSet(ACCOUNT, 1, delta))
+            assertFalse(store.compareAndSet(ACCOUNT, 1, delta))
+            assertEquals(3, writes())
+            val result = requireNotNull(store.load(ACCOUNT)).checkpoint
+            assertEquals("changed", result.eventCursor)
+            assertEquals(1_999, result.entries.size)
+            assertEquals("v2", result.entries.single { it.id == changed }.version.value)
+            assertTrue(result.entries.none { it.id == removed })
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().sendStatus(2,
+                android.os.Bundle().apply { putLong("empty_inventory_commit_ms", elapsed) })
+        } finally {
+            database.close()
+            context.deleteDatabase("inventory-delta-cost.db")
+        }
+    }
+
     @Test
     fun contactEventCursorSurvivesRestartAndFailedCheckpointTransaction() = runBlocking {
         val name = "inventory-events-restart.db"

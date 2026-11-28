@@ -28,6 +28,7 @@ internal enum class AuthenticationDestination {
     CODE,
     PASSWORD,
     SECURITY_KEY_UNSUPPORTED,
+    SIGN_IN_RESTRICTED,
     HUMAN_VERIFICATION_UNAVAILABLE,
     SIGN_OUT_RECOVERY,
     READY,
@@ -365,6 +366,8 @@ internal class AuthenticationViewModel(
             )
             AuthenticationStep.SecurityKeyOnlyUnsupported ->
                 AuthenticationUiState(AuthenticationDestination.SECURITY_KEY_UNSUPPORTED)
+            AuthenticationStep.SignInRestricted ->
+                AuthenticationUiState(AuthenticationDestination.SIGN_IN_RESTRICTED)
             AuthenticationStep.HumanVerificationUnavailable ->
                 AuthenticationUiState(AuthenticationDestination.HUMAN_VERIFICATION_UNAVAILABLE)
             AuthenticationStep.Ready -> AuthenticationUiState(AuthenticationDestination.READY)
@@ -446,7 +449,9 @@ internal class AuthenticationViewModel(
     }
 
     private fun admitOrClear(vararg sources: CharArray, allowSignOutRecovery: Boolean = false): Long? {
-        if (mutableState.value.isRetryBlocked || (!allowSignOutRecovery && mutableState.value.isSignOutRecoveryRequired)) {
+        val state = mutableState.value
+        if (state.isRetryBlocked || state.destination == AuthenticationDestination.SIGN_IN_RESTRICTED ||
+            (!allowSignOutRecovery && state.isSignOutRecoveryRequired)) {
             sources.forEach { it.clearSecret() }
             return null
         }

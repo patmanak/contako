@@ -21,21 +21,27 @@ import me.proton.core.key.domain.entity.keyholder.KeyHolderContext
 /** A closed rejection; no plaintext, keys or native error are retained. */
 internal class ProtonPlaintextBoundsExceeded : IllegalArgumentException()
 
+internal class ProtonBoundedPlaintext(val text: String, val rawByteCount: Int) {
+    override fun toString() = "ProtonBoundedPlaintext(REDACTED)"
+}
+
 /** Uses Proton's streaming OpenPGP reader; a size limit MUST NOT masquerade as authenticated EOF. */
 internal suspend fun decryptBoundedContactText(
     holder: KeyHolderContext,
     message: String,
     maxPlainBytes: Int,
-): String {
+): ProtonBoundedPlaintext {
     require(maxPlainBytes >= 0)
     val operation = coroutineContext
     operation.ensureActive()
     var terminalFailure: Throwable? = null
+    var authenticated: ProtonBoundedPlaintext? = null
     val boundedPgp = object : PGPCrypto by holder.context.pgpCrypto {
         override fun decryptText(message: String, unlockedKey: ByteArray): String {
             terminalFailure?.let { throw it }
             return try {
                 decryptStream(message, unlockedKey, maxPlainBytes) { operation.ensureActive() }
+                    .also { authenticated = it }.text
             } catch (cancelled: CancellationException) {
                 terminalFailure = cancelled
                 throw cancelled
@@ -51,10 +57,10 @@ internal suspend fun decryptBoundedContactText(
     // Core's key fallback catches every failure in decryptTextOrNull. Re-emit terminal
     // limits/cancellation afterwards, and never try an unbounded alternate decryptor.
     return try {
-        holder.privateKeyRing.unlockedKeys.decryptText(boundedContext, message).also {
-            terminalFailure?.let { failure -> throw failure }
-            operation.ensureActive()
-        }
+        holder.privateKeyRing.unlockedKeys.decryptText(boundedContext, message)
+        terminalFailure?.let { throw it }
+        operation.ensureActive()
+        checkNotNull(authenticated)
     } catch (error: Throwable) {
         terminalFailure?.let { throw it }
         operation.ensureActive()
@@ -67,7 +73,7 @@ private fun decryptStream(
     unlockedKey: ByteArray,
     maxPlainBytes: Int,
     checkCancellation: () -> Unit,
-): String {
+): ProtonBoundedPlaintext {
     var key: Key? = null
     var ring: KeyRing? = null
     var cipher: ByteArray? = null
@@ -102,7 +108,7 @@ private fun decryptStream(
         }
         complete = output.toByteArray()
         // Preserve Proton's CRLF and invalid UTF-8 normalization after authentic EOF.
-        return PlainMessage(complete).string
+        return ProtonBoundedPlaintext(PlainMessage(complete).string, complete.size)
     } finally {
         buffer.fill(0)
         complete?.fill(0)

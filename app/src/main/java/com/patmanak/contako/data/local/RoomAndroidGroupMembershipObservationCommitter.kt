@@ -14,6 +14,7 @@ import com.patmanak.contako.data.android.mapping.AndroidGroupSnapshotBinaryCodec
 import com.patmanak.contako.data.android.mapping.AndroidGroupSnapshotCodecException
 import com.patmanak.contako.data.android.mapping.AndroidGroupSnapshotContextException
 import com.patmanak.contako.data.gateway.AccountScope
+import com.patmanak.contako.domain.model.CanonicalContact
 import com.patmanak.contako.domain.policy.CanonicalPrimaryValuePolicy
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
@@ -77,8 +78,11 @@ internal data class RoomAndroidGroupMembershipObservationCommand(
     val expectedContactAdoptionState: AndroidAdoptionState = AndroidAdoptionState.ADOPTED,
     val allowInitialCanonicalDelta: Boolean = false,
     val preferredEmailTransition: RoomAndroidPreferredEmailTransition? = null,
+    /** Ingestion only: the provider still has its proven old preference and membership rows. */
+    val retainProjectedEmail: Boolean = false,
 ) {
     init {
+        require(!retainProjectedEmail || (preferredEmailTransition == null && !allowInitialCanonicalDelta))
         require(expectedAccountRevision >= 0)
         require(canonicalContactId.isNotBlank())
         require(expectedCanonicalContactRevision >= 0)
@@ -284,9 +288,7 @@ internal class RoomAndroidGroupMembershipObservationCommitter(
                 if (canonicalContact.revision != command.expectedCanonicalContactRevision || canonicalContact.isDeleted) {
                     return@withTransaction RoomAndroidGroupMembershipObservationResult.StaleCanonicalContext
                 }
-                try {
-                    command.observedSnapshot.requireCurrentCanonicalContext(canonicalContact)
-                } catch (_: AndroidGroupSnapshotContextException) {
+                if (!hasExpectedEmailContext(command, canonicalContact)) {
                     return@withTransaction RoomAndroidGroupMembershipObservationResult.StaleCanonicalContext
                 }
                 val transition = command.preferredEmailTransition
@@ -334,6 +336,9 @@ internal class RoomAndroidGroupMembershipObservationCommitter(
                     } else {
                         return@withTransaction RoomAndroidGroupMembershipObservationResult.RepairRequired
                     }
+                if (command.retainProjectedEmail &&
+                    (previousBaseline != command.observedSnapshot || membershipLedger.pendingProjectionFingerprint != null)
+                ) return@withTransaction RoomAndroidGroupMembershipObservationResult.RepairRequired
                 if (transition != null && (previousBaseline == null ||
                         previousBaseline.preferredEmailValueId != transition.previousEmailValueId ||
                         membershipLedger.pendingProjectionFingerprint != null)) {
@@ -367,6 +372,7 @@ internal class RoomAndroidGroupMembershipObservationCommitter(
                         canonicalProjection.availability == command.observedSnapshot.membershipAvailability &&
                         canonicalProjection.canonicalGroupIds == command.observedSnapshot.canonicalGroupIds.toSet()
                 val classification = when {
+                    command.retainProjectedEmail -> RoomAndroidGroupMembershipObservationClassification.NO_CHANGE
                     transition != null ->
                         RoomAndroidGroupMembershipObservationClassification.CANONICAL_DELTA_COMMITTED
                     membershipLedger.pendingProjectionFingerprint == observedSemanticFingerprint.sha256Hex -> {
@@ -661,11 +667,7 @@ internal class RoomAndroidGroupMembershipObservationCommitter(
         val contact = database.contactDao().get(command.account.value, command.canonicalContactId)
             ?.toDomain() ?: return false
         if (contact.revision != command.expectedCanonicalContactRevision || contact.isDeleted) return false
-        try {
-            command.observedSnapshot.requireCurrentCanonicalContext(contact)
-        } catch (_: AndroidGroupSnapshotContextException) {
-            return false
-        }
+        if (!hasExpectedEmailContext(command, contact)) return false
         val groups = database.contactGroupDao().getAll(command.account.value)
         val expectedStatesById = command.expectedCanonicalGroupStates.associateBy(RoomExpectedContactGroupState::groupId)
         if (groups.map { it.group.id }.toSet() != expectedStatesById.keys) return false
@@ -755,6 +757,23 @@ internal class RoomAndroidGroupMembershipObservationCommitter(
         checkpointHook.onCheckpoint(checkpoint)
     }
 
+    private fun hasExpectedEmailContext(
+        command: RoomAndroidGroupMembershipObservationCommand,
+        contact: CanonicalContact,
+    ): Boolean {
+        val snapshot = command.observedSnapshot
+        if (command.retainProjectedEmail) {
+            return snapshot.accountId == contact.accountId && snapshot.canonicalContactId == contact.id &&
+                snapshot.preferredEmailValueId != CanonicalPrimaryValuePolicy.preferredEmail(contact)?.id
+        }
+        return try {
+            snapshot.requireCurrentCanonicalContext(contact)
+            true
+        } catch (_: AndroidGroupSnapshotContextException) {
+            false
+        }
+    }
+
     private fun commandFingerprint(
         command: RoomAndroidGroupMembershipObservationCommand,
         encodedBaseline: ByteArray,
@@ -769,6 +788,7 @@ internal class RoomAndroidGroupMembershipObservationCommitter(
         digest.putLong(command.expectedCanonicalContactRevision)
         digest.putLong(command.expectedContactLedgerRevision)
         digest.putLong(command.expectedMembershipLedgerRevision)
+        if (command.retainProjectedEmail) digest.putString("retain-projected-email")
         command.preferredEmailTransition?.let {
             digest.putString("preferred-email-transition")
             digest.putNullableString(it.previousEmailValueId)

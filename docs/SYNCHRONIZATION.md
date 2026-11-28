@@ -169,6 +169,15 @@ Explicit contact tombstones MUST survive this fallback even when a locally
 acknowledged creation is not in the previous checkpoint. Confirm absence before
 deletion; outside a refresh baseline, an inventory contradicting a tombstone MUST
 retain the old cursor.
+A complete inventory MUST also check for locally bound contacts absent after
+an interrupted first import. Confirm their absence by remote ID before advancing
+the cursor. An empty event interval with no outstanding work MUST advance only
+the checkpoint header. A targeted delta MUST write only affected entries.
+
+Persist the remote ID returned by a successful contact creation before fetching
+its card for content verification. If verification is interrupted or rate limited,
+retry against that ID and retain the pending content until it is verified.
+A successful batch delete MUST be followed by proof of absence for the requested ID.
 Unexpected malformed or unclassified event responses MAY trigger one latest-position
 read when the safety scan is due. A successful read requires complete acquisition
 and the normal verified-card/durable-obligation checkpoint guards before committing

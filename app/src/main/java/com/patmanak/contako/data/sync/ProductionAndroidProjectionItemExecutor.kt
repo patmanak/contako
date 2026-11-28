@@ -126,7 +126,7 @@ internal class ProductionAndroidProjectionItemExecutor(
         // replaced by ordinary adoption/projection on the next pass.
         val canonicalEntity = database.contactDao().get(context.account.value, ledger.canonicalContactId)
             ?: return repair(AndroidProjectionRepairCategory.CANONICAL_CONTACT_STATE)
-        val canonical = try {
+        var canonical = try {
             canonicalEntity.toDomain()
         } catch (_: IllegalArgumentException) {
             return repair(AndroidProjectionRepairCategory.CANONICAL_DECODING)
@@ -163,12 +163,12 @@ internal class ProductionAndroidProjectionItemExecutor(
         if (canonical.remoteContactId != ledger.sourceIdentity) {
             return repair(AndroidProjectionRepairCategory.CANONICAL_CONTACT_STATE)
         }
-        val desiredContact = try {
+        val initialDesired = try {
             mapper.project(canonical)
         } catch (_: IllegalArgumentException) {
             return repair(AndroidProjectionRepairCategory.CONTACT_MAPPING)
         }
-        val desiredPhoto = desiredContact.rows.singleOrNull { it.kind == AndroidRowKind.PHOTO }
+        val desiredPhoto = initialDesired.rows.singleOrNull { it.kind == AndroidRowKind.PHOTO }
 
         if (ledger.rawContactLocator == null) {
             if (ledger.adoptionState != AndroidAdoptionState.SOURCE_ID_PENDING.name) {
@@ -223,6 +223,12 @@ internal class ProductionAndroidProjectionItemExecutor(
             (!adoptingAndroidCreatedRawContact &&
                 currentObservation.rawContact.sourceIdentity != ledger.sourceIdentity)
         ) return repair(AndroidProjectionRepairCategory.PROVIDER_OWNERSHIP)
+        val favorite = adoptLegacyAndroidFavorite(database, context, ledger, canonical, currentObservation.rawContact) {
+            contactsReader.readOwnedRawContactMetadata(accountName, setOf(rawContactId)).singleOrNull()
+        } ?: return replan(AndroidProjectionReplanCategory.LEDGER_CONTEXT)
+        canonical = favorite.contact
+        ledger = favorite.ledger
+        val desiredContact = initialDesired.copy(isFavorite = canonical.isFavorite)
         if (!photoWriter.reconcileCommittedIdentity(context, canonical.id, canonical.revision, currentObservation, desiredPhoto)) {
             return repair(AndroidProjectionRepairCategory.PROVIDER_IDENTITY_REGISTRATION)
         }
@@ -701,7 +707,7 @@ internal class ProductionAndroidProjectionItemExecutor(
             val codec = AndroidProviderRowCodec(resolver, photoCapture, missingPhotoReference = { MISSING_PROVIDER_PHOTO_REFERENCE })
             try {
                 try {
-                    codec.decode(accountName, canonical.id, observation.rawContact.rawContactId, route.contactRows.rows)
+                    codec.decode(accountName, canonical.id, observation.rawContact.rawContactId, route.contactRows.rows, observation.rawContact.isFavorite)
                 } catch (failure: AndroidProviderRowCodecException) {
                     if (failure.category != AndroidProviderRowCodecFailure.IDENTITY_BINDING_DIVERGENCE ||
                         !resolver.recoverProjectionBindings(context, canonical.id, canonical.revision, observation,
@@ -713,7 +719,7 @@ internal class ProductionAndroidProjectionItemExecutor(
                             onRejected = { detail -> runCatching { repairObserver.onBindingRecoveryFailure(stage, detail) } })
                     ) throw failure
                     identityFailure = null
-                    codec.decode(accountName, canonical.id, observation.rawContact.rawContactId, route.contactRows.rows)
+                    codec.decode(accountName, canonical.id, observation.rawContact.rawContactId, route.contactRows.rows, observation.rawContact.isFavorite)
                 }
             } catch (failure: AndroidProviderRowCodecException) {
                 // Successful recovery is not a failure event. Detail never counts as another

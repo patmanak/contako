@@ -32,10 +32,10 @@ $definition = $ast.Find({ param($node)
 $coordinates = @(Get-ResolvedCoordinates @(
     '+--- example.group:plain:1.0',
     '+--- example.group:version:1.0 -> 2.0 (*)',
-    '+--- me.proton.crypto:android-golib:2.9.0-2 -> com.patmanak.contako.crypto:android-golib:2.10.0-2-go1.27.1',
+    '+--- me.proton.crypto:android-golib:2.9.0-2 -> com.patmanak.contako.crypto:android-golib:2.11.1-go1.27.4-16k-linux2',
     '+--- example.group:plain:1.0 (*)'
 ))
-$expectedCoordinates = @('com.patmanak.contako.crypto:android-golib:2.10.0-2-go1.27.1',
+$expectedCoordinates = @('com.patmanak.contako.crypto:android-golib:2.11.1-go1.27.4-16k-linux2',
     'example.group:plain:1.0', 'example.group:version:2.0')
 if (($coordinates -join '|') -cne ($expectedCoordinates -join '|')) { throw 'RESOLVED_COORDINATES_REGRESSION' }
 $outputs = Join-Path $repositoryRoot 'app\build\outputs'

@@ -60,6 +60,110 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class RoomBackedMutationGatewaysDeviceTest {
+    @Test fun staleEditAfterAcceptedCreateKeepsItsIdentityAndUploadsOnlyTheNewerEdit() = runBlocking {
+        val draft = CanonicalContact(ACCOUNT.value, "concurrent-edit", displayName = "Submitted", remoteVCardUid = "edit-uid")
+        saveContact(draft)
+        val gateway = afterAcceptedCreate { receipt ->
+            saveContact(draft.copy(displayName = "Edited during verification"))
+            val pending = database.outboxDao().getAll(ACCOUNT.value).single()
+            assertEquals(receipt.id.value, pending.remoteIdentity)
+            assertTrue(pending.requiresReconciliation)
+            GatewayOutcome.Success(receipt)
+        }
+        assertEquals(1, orchestrator(gateway).drain(ACCOUNT.value, 1_000).uploaded)
+        val newer = requireNotNull(repository.getContact(ACCOUNT.value, draft.id))
+        assertEquals("Edited during verification", newer.displayName)
+        assertEquals(newer.revision, newer.pendingMutationRevision)
+        assertEquals("version-1", newer.remoteVersion)
+        assertEquals(1, orchestrator().drain(ACCOUNT.value, 1_000).uploaded)
+        assertEquals(1, remote.contactMutations.filterIsInstance<ContactMutation.Create>().size)
+        val updated = remote.contactMutations.filterIsInstance<ContactMutation.Update>().single()
+        assertEquals(newer.remoteContactId, updated.id.value)
+        assertEquals(newer.displayName, updated.contact.displayName)
+        assertTrue(database.outboxDao().getAll(ACCOUNT.value).isEmpty())
+    }
+
+    @Test fun deletionAfterAcceptedCreateUsesLateVerifiedReceiptForItsDelete() = runBlocking {
+        val id = "concurrent-delete"
+        saveContact(CanonicalContact(ACCOUNT.value, id, displayName = "Submitted"))
+        val gateway = afterAcceptedCreate { receipt ->
+            repository.deleteContact(ACCOUNT.value, id)
+            GatewayOutcome.Success(receipt)
+        }
+        assertEquals(1, orchestrator(gateway).drain(ACCOUNT.value, 1_000).uploaded)
+        val tombstone = requireNotNull(repository.getContact(ACCOUNT.value, id))
+        assertTrue(tombstone.isDeleted)
+        assertEquals(tombstone.revision, tombstone.pendingMutationRevision)
+        assertEquals("version-1", tombstone.remoteVersion)
+        assertEquals(1, orchestrator().drain(ACCOUNT.value, 1_000).uploaded)
+        assertEquals(1, remote.contactMutations.filterIsInstance<ContactMutation.Create>().size)
+        assertEquals(tombstone.remoteContactId, remote.contactMutations.filterIsInstance<ContactMutation.Delete>().single().id.value)
+        assertTrue(database.outboxDao().getAll(ACCOUNT.value).isEmpty())
+    }
+
+    @Test fun rateLimitOnSupersededCreateSurvivesLaterEditsDeletionAndReopen() = runBlocking {
+        val draft = CanonicalContact(ACCOUNT.value, "limited-create", displayName = "Submitted", remoteVCardUid = "limited-uid")
+        saveContact(draft)
+        val gateway = afterAcceptedCreate {
+            saveContact(draft.copy(displayName = "Edited before the response"))
+            GatewayOutcome.Failure(GatewayFailureCategory.RATE_LIMITED, retryAfterMillis = 7_000)
+        }
+        assertEquals(1, orchestrator(gateway).drain(ACCOUNT.value, 1_000).retryWaiting)
+        val limited = database.outboxDao().getAll(ACCOUNT.value).single()
+        assertTrue(limited.nextAttemptAtEpochMillis >= 8_000)
+        assertTrue(limited.requiresReconciliation)
+        saveContact(draft.copy(displayName = "Edited after the response"))
+        repository.deleteContact(ACCOUNT.value, draft.id)
+        database.close()
+        database = ContakoDatabase.create(context, DATABASE_NAME)
+        val pending = database.outboxDao().getAll(ACCOUNT.value).single()
+        assertEquals(limited.nextAttemptAtEpochMillis, pending.nextAttemptAtEpochMillis)
+        assertEquals(requireNotNull(limited.remoteIdentity), pending.remoteIdentity)
+        assertTrue(pending.requiresReconciliation)
+        assertEquals(MutationOperation.DELETE.name, pending.operation)
+        assertEquals(0, orchestrator().drain(ACCOUNT.value, pending.nextAttemptAtEpochMillis - 1).examined)
+        // No verified baseline was received. Keep the new deletion for conflict resolution.
+        orchestrator().drain(ACCOUNT.value, pending.nextAttemptAtEpochMillis)
+        assertTrue(requireNotNull(database.contactDao().getEntity(ACCOUNT.value, draft.id)).isDeleted)
+        assertEquals(pending.revision, database.outboxDao().getAll(ACCOUNT.value).single().revision)
+        assertTrue(remote.contactMutations.single() is ContactMutation.Create)
+    }
+
+    @Test fun acceptedCreateIsVerifiedAfterRestartWithoutSendingAnotherCreate() = runBlocking {
+        val fixture = CanonicalContact(ACCOUNT.value, "accepted-create", displayName = "Fixture", remoteVCardUid = "fixture-uid")
+        saveContact(fixture)
+        var acceptedId: RemoteContactId? = null
+        val limitAfterAcceptance = object : ProtonContactMutationGateway {
+            override suspend fun apply(account: AccountScope, mutation: ContactMutation): GatewayOutcome<ContactMutationReceipt> {
+                check(mutation is ContactMutation.Create)
+                val accepted = remote.apply(account, mutation) as GatewayOutcome.Success
+                acceptedId = accepted.value.id
+                mutation.onAccepted(accepted.value.id)
+                return GatewayOutcome.Failure(GatewayFailureCategory.RATE_LIMITED, retryAfterMillis = 7_000)
+            }
+        }
+        val first = DurableMutationOrchestrator(RoomMutationExecutionStore(database),
+            RoomBackedMutationPreparationGateway(ACCOUNT, database, remote, remote),
+            RoomBackedMutationUploadGateway(ACCOUNT, database, limitAfterAcceptance, remote, remote, remote))
+        assertEquals(1, first.drain(ACCOUNT.value, 1_000).retryWaiting)
+        val intent = database.outboxDao().getAll(ACCOUNT.value).single()
+        assertTrue(intent.requiresReconciliation)
+        assertTrue(intent.nextAttemptAtEpochMillis >= 8_000)
+        assertEquals(requireNotNull(acceptedId).value, intent.remoteIdentity)
+        assertNull(intent.remoteVersion)
+
+        database.close()
+        database = ContakoDatabase.create(context, DATABASE_NAME)
+        assertEquals(1, orchestrator().drain(ACCOUNT.value, intent.nextAttemptAtEpochMillis).reconciledWithoutUpload)
+        assertEquals(1, remote.contactWrites)
+        assertTrue(database.outboxDao().getAll(ACCOUNT.value).isEmpty())
+        val received = requireNotNull(database.contactDao().get(ACCOUNT.value, fixture.id)).contact
+        assertEquals(intent.remoteIdentity, received.remoteContactId)
+        assertEquals("version-1", received.remoteVersion)
+        assertEquals("Fixture", received.displayName)
+        assertNull(received.pendingMutationRevision)
+    }
+
     @Test fun delete404KeepsTheSameDurableIntentUntilTargetedAbsenceIsConfirmed() = runBlocking {
         saveContact(CanonicalContact(ACCOUNT.value, "delete-404", displayName = "Disposable"))
         assertEquals(1, orchestrator().drain(ACCOUNT.value, 1_000).uploaded)
@@ -142,25 +246,40 @@ class RoomBackedMutationGatewaysDeviceTest {
         assertNull(tombstone.conflictState)
         assertEquals(0, remote.contactWrites)
     }
-    @Test fun blockedDeleteResumesOnlyAfterFreshAbsenceProof() = runBlocking {
-        saveContact(CanonicalContact(ACCOUNT.value, "blocked-delete", displayName = "Disposable"))
-        cleanContact("blocked-delete", "absent-remote")
-        repository.deleteContact(ACCOUNT.value, "blocked-delete")
-        val intent = database.outboxDao().getAll(ACCOUNT.value).single()
-        database.outboxDao().upsert(intent.copy(state = DurableMutationState.ACTION_REQUIRED.name,
-            blockedReason = "REMOTE_ACTION_REQUIRED", errorCategory = "VALIDATION_REJECTED"))
+    @Test fun localRecoveryReadsNoBlockedDeleteAndAnOrdinaryPassConsumesOnlyConfirmedAbsence() = runBlocking {
+        for (id in listOf("blocked-delete", "present-delete")) {
+            saveContact(CanonicalContact(ACCOUNT.value, id, displayName = "Disposable"))
+            cleanContact(id, "remote-$id")
+            repository.deleteContact(ACCOUNT.value, id)
+            val intent = requireNotNull(database.outboxDao().get(ACCOUNT.value, "CONTACT", id))
+            database.outboxDao().upsert(intent.copy(state = DurableMutationState.ACTION_REQUIRED.name,
+                blockedReason = "REMOTE_ACTION_REQUIRED", errorCategory = "VALIDATION_REJECTED"))
+        }
+        val reads = mutableListOf<String>()
         var presence: GatewayOutcome<com.patmanak.contako.data.gateway.RemoteContactPresence> =
             GatewayOutcome.Failure(GatewayFailureCategory.NETWORK_UNAVAILABLE)
         val store = RoomMutationExecutionStore(database,
-            com.patmanak.contako.data.gateway.ProtonContactExistenceGateway { _, _ -> presence })
+            com.patmanak.contako.data.gateway.ProtonContactExistenceGateway { account, id ->
+                assertEquals(ACCOUNT, account)
+                reads += id.value
+                if (id.value == "remote-blocked-delete") presence
+                else GatewayOutcome.Success(com.patmanak.contako.data.gateway.RemoteContactPresence.PRESENT)
+            })
         assertEquals(0, store.recoverInterrupted(ACCOUNT.value, 1_000))
+        assertEquals(0, store.reconcileBlockedDeletes(ACCOUNT.value, 1_000) { false })
+        assertTrue(reads.isEmpty())
         assertTrue(store.eligible(ACCOUNT.value, 1_000, 20).isEmpty())
-        presence = GatewayOutcome.Success(com.patmanak.contako.data.gateway.RemoteContactPresence.PRESENT)
-        assertEquals(0, store.recoverInterrupted(ACCOUNT.value, 1_000))
+        assertEquals(0, store.reconcileBlockedDeletes(ACCOUNT.value, 1_000) { true })
+        assertEquals(2, database.outboxDao().getAll(ACCOUNT.value).size)
+        reads.clear()
         presence = GatewayOutcome.Success(com.patmanak.contako.data.gateway.RemoteContactPresence.CONFIRMED_ABSENT)
-        assertEquals(1, store.recoverInterrupted(ACCOUNT.value, 1_000))
-        assertEquals(intent.revision, store.eligible(ACCOUNT.value, 1_000, 20).single().revision)
-        assertEquals(intent.remoteIdentity, database.outboxDao().getAll(ACCOUNT.value).single().remoteIdentity)
+        assertEquals(1, store.reconcileBlockedDeletes(ACCOUNT.value, 1_000) { true })
+        assertEquals(listOf("remote-blocked-delete", "remote-present-delete"), reads.sorted())
+        assertTrue(store.eligible(ACCOUNT.value, 1_000, 20).isEmpty())
+        assertEquals("present-delete", database.outboxDao().getAll(ACCOUNT.value).single().aggregateId)
+        val tombstone = requireNotNull(database.contactDao().get(ACCOUNT.value, "blocked-delete")).contact
+        assertTrue(tombstone.isDeleted)
+        assertNull(tombstone.pendingMutationRevision)
     }
     @Test fun groupCreationReceiptSurvivesConcurrentEditAndDelete() = runBlocking {
         for (delete in listOf(false, true)) {
@@ -1296,10 +1415,22 @@ class RoomBackedMutationGatewaysDeviceTest {
             expectedRemoteIdentity = intent.remoteIdentity, expectedRemoteVersion = intent.remoteVersion)
     }
 
-    private fun orchestrator(recoveryGeneration: () -> Long = { 0 }) = DurableMutationOrchestrator(
+    private fun afterAcceptedCreate(
+        verify: suspend (ContactMutationReceipt) -> GatewayOutcome<ContactMutationReceipt>,
+    ) = object : ProtonContactMutationGateway {
+        override suspend fun apply(account: AccountScope, mutation: ContactMutation): GatewayOutcome<ContactMutationReceipt> {
+            check(mutation is ContactMutation.Create)
+            val receipt = (remote.apply(account, mutation) as GatewayOutcome.Success).value
+            mutation.onAccepted(receipt.id)
+            return verify(receipt)
+        }
+    }
+
+    private fun orchestrator(contactGateway: ProtonContactMutationGateway = remote,
+        recoveryGeneration: () -> Long = { 0 }) = DurableMutationOrchestrator(
         RoomMutationExecutionStore(database, recoveryGeneration = recoveryGeneration),
         RoomBackedMutationPreparationGateway(ACCOUNT, database, remote, remote),
-        RoomBackedMutationUploadGateway(ACCOUNT, database, remote, remote, remote, remote),
+        RoomBackedMutationUploadGateway(ACCOUNT, database, contactGateway, remote, remote, remote),
     )
 
     private suspend fun saveContact(contact: CanonicalContact) {

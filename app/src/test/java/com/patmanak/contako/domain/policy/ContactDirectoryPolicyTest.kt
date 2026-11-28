@@ -18,9 +18,17 @@ class ContactDirectoryPolicyTest {
     @Test fun defaultFilterIsInactiveAndEachCriterionActivatesIt() {
         assertFalse(DirectoryFilter().isActive)
         listOf(DirectoryFilter(withoutPhone = true), DirectoryFilter(withoutEmail = true),
-            DirectoryFilter(localOnly = true),
+            DirectoryFilter(localOnly = true), DirectoryFilter(favoritesOnly = true),
             DirectoryFilter(recentChanges = true), DirectoryFilter(hideAliasOnly = true)).forEach { assertTrue(it.isActive) }
         assertTrue(matches(contact(), DirectoryFilter()))
+    }
+
+    @Test fun favoritesCanBeCombinedWithOtherCriteria() {
+        val filter = DirectoryFilter(favoritesOnly = true, withoutPhone = true)
+        assertFalse(matches(contact(), filter))
+        assertTrue(matches(contact().copy(isFavorite = true), filter))
+        assertFalse(matches(contact(value(ContactValueKind.PHONE, "555")).copy(isFavorite = true), filter))
+        assertFalse(matches(contact().copy(isFavorite = true, isDeleted = true), filter))
     }
 
 

@@ -3,6 +3,7 @@ package com.patmanak.contako.data.sync
 import androidx.room.withTransaction
 import com.patmanak.contako.data.android.AndroidAdoptionState
 import com.patmanak.contako.data.android.AndroidProjectionWriteState
+import com.patmanak.contako.data.android.mapping.AndroidContactSnapshotBinaryCodec
 import com.patmanak.contako.data.android.mapping.AndroidGroupMembershipSnapshotBinaryCodec
 import com.patmanak.contako.data.android.mapping.AndroidGroupProjectionPolicy
 import com.patmanak.contako.data.android.mapping.CanonicalAndroidContactMapper
@@ -13,6 +14,14 @@ import com.patmanak.contako.data.local.toDomain
 
 internal const val MAX_ANDROID_RECEIPT_PAGE_SIZE = 100
 
+internal suspend fun observedAndroidFavorites(database: ContakoDatabase, account: AccountScope, contactIds: List<String>): Map<String, Boolean> {
+    require(contactIds.size <= MAX_ANDROID_RECEIPT_PAGE_SIZE)
+    if (contactIds.isEmpty()) return emptyMap()
+    return database.androidProjectionLedgerDao().getFavoriteObservations(
+        account.value, contactIds, AndroidContactSnapshotBinaryCodec.favoriteFormatHeader,
+    ).associate { it.contactId to it.isFavorite }
+}
+
 /** Complete local receipt proof shared by projection and durable recovery settlement. */
 internal suspend fun currentAndroidProjectionReceiptIds(
     database: ContakoDatabase,
@@ -20,10 +29,12 @@ internal suspend fun currentAndroidProjectionReceiptIds(
     providerEpoch: Long,
     page: List<AndroidProjectionLedgerEntity>,
     canonicalMapper: CanonicalAndroidContactMapper = CanonicalAndroidContactMapper(),
+    favoriteObservations: Map<String, Boolean>? = null,
 ): Set<String> = database.withTransaction {
     require(page.size <= MAX_ANDROID_RECEIPT_PAGE_SIZE)
     if (page.isEmpty()) return@withTransaction emptySet()
     val ids = page.map { it.canonicalContactId }
+    val favorites = favoriteObservations ?: observedAndroidFavorites(database, account, ids)
     val contacts = database.contactDao().getForProjectionPage(account.value, ids).associateBy { it.contact.id }
     val memberships = database.androidGroupProjectionDao()
         .getMembershipsForProjectionPage(account.value, ids).associateBy { it.canonicalContactId }
@@ -40,7 +51,8 @@ internal suspend fun currentAndroidProjectionReceiptIds(
             ledger.pendingProjectionFingerprint != null || ledger.rawContactLocator == null ||
             ledger.tombstoneState != "NONE"
         ) return@mapNotNull null
-        if (canonical.isDeleted || canonical.remoteContactId != ledger.sourceIdentity) return@mapNotNull null
+        if (canonical.isDeleted || canonical.remoteContactId != ledger.sourceIdentity ||
+            favorites[canonical.id] != canonical.isFavorite) return@mapNotNull null
         try {
             if (canonicalMapper.fingerprint(canonicalMapper.project(canonical)).sha256Hex !=
                 ledger.canonicalProjectionFingerprint) return@mapNotNull null

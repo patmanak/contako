@@ -7,6 +7,7 @@ import com.patmanak.contako.data.android.RoomAndroidProjectionLedger
 import com.patmanak.contako.data.gateway.AccountScope
 import com.patmanak.contako.data.gateway.GatewayFailureCategory
 import com.patmanak.contako.data.sync.RemoteMutationOperation
+import com.patmanak.contako.data.sync.DurableMutationCommand
 import com.patmanak.contako.data.sync.RetryDecision
 
 /** Durable compare-and-set lifecycle boundary used by the synchronization engine. */
@@ -111,6 +112,26 @@ internal class RoomOutboxStore(private val database: ContakoDatabase) {
 
     suspend fun recoverInterrupted(accountId: String, nowEpochMillis: Long): Int =
         database.outboxDao().recoverInterrupted(accountId, nowEpochMillis)
+
+    /** A successful POST proves the identity only. The revision stays pending until verified. */
+    suspend fun bindAcceptedCreate(command: DurableMutationCommand, submittedUid: String, remoteId: String) =
+        database.withTransaction {
+            check(command.aggregateType == AggregateType.CONTACT.name && command.operation == RemoteMutationOperation.CREATE)
+            val contact = checkNotNull(database.contactDao().getEntity(command.accountId, command.aggregateId))
+            val intent = checkNotNull(database.outboxDao().get(command.accountId, command.aggregateType, command.aggregateId))
+            check((contact.remoteVCardUid ?: contact.id) == submittedUid &&
+                contact.revision == intent.revision && contact.pendingMutationRevision == intent.revision)
+            check((intent.revision == command.revision && intent.state == DurableMutationState.IN_FLIGHT.name) ||
+                (intent.revision > command.revision && intent.state == DurableMutationState.PENDING.name &&
+                    intent.requiresReconciliation))
+            // A newer draft may have a validation block of its own. Binding the accepted
+            // identity cannot clear that block or acknowledge the newer contents.
+            check(contact.remoteContactId == null && intent.remoteIdentity == null)
+            check(database.contactDao().getEntitiesByRemoteContactId(command.accountId, remoteId).isEmpty())
+            check(attachContactIdentity(command.accountId, command.aggregateId, remoteId, contact.isDeleted))
+            database.contactDao().upsert(contact.copy(remoteContactId = remoteId))
+            database.outboxDao().upsert(intent.copy(remoteIdentity = remoteId, requiresReconciliation = true))
+        }
 
     private suspend fun reconcileContact(mutation: OutboxMutationEntity): Boolean {
         val stored = database.contactDao().get(mutation.accountId, mutation.aggregateId) ?: return false

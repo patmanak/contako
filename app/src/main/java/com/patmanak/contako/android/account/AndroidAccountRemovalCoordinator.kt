@@ -24,7 +24,7 @@ fun interface AccountRemovalCoordinator {
 }
 
 internal interface ContakoAccountRemovalRuntime {
-    val accountRemovalCoordinator: AccountRemovalCoordinator
+    fun requestAccountRemoval(account: Account, onResult: (Boolean) -> Unit)
 }
 
 internal class AndroidAccountRemovalCoordinator(

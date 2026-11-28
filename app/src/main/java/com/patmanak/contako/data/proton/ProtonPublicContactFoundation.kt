@@ -68,7 +68,7 @@ internal interface ProtonContactRemotePort {
         require(hydrate(userId, contactId).contact.id == contactId)
         return RemoteContactPresence.PRESENT
     }
-    suspend fun create(userId: UserId, cards: List<ContactCard>): Contact
+    suspend fun create(userId: UserId, cards: List<ContactCard>): ContactId
     suspend fun update(userId: UserId, contactId: ContactId, cards: List<ContactCard>): Contact
     suspend fun delete(userId: UserId, contactId: ContactId)
 }
@@ -119,17 +119,11 @@ internal class ProtonCoreContactRemotePort(
     override suspend fun hydrate(userId: UserId, contactId: ContactId): ContactWithCards =
         hydrateMapped(remote, userId, contactId)
 
-    override suspend fun create(userId: UserId, cards: List<ContactCard>): Contact {
+    override suspend fun create(userId: UserId, cards: List<ContactCard>): ContactId {
         createStageObserver.onStage(ProtonContactCreateStage.RAW_HTTP)
         val raw = rawCreate.create(userId, cards)
         createStageObserver.onStage(ProtonContactCreateStage.RAW_PARSE)
-        val createdId = ContactId(parseRawCreateContactId(raw))
-        createStageObserver.onStage(ProtonContactCreateStage.HYDRATE_VERIFY)
-        val hydrated = hydrateMapped(remote, userId, createdId)
-        if (hydrated.contact.id != createdId) throw ProtonHydrationMalformedResponse(
-            GatewayContactHydrationCategory.UID_ID_CONSISTENCY,
-        )
-        return hydrated.contact
+        return ContactId(parseRawCreateContactId(raw))
     }
 
     override suspend fun update(userId: UserId, contactId: ContactId, cards: List<ContactCard>): Contact =
@@ -137,6 +131,10 @@ internal class ProtonCoreContactRemotePort(
 
     override suspend fun delete(userId: UserId, contactId: ContactId) {
         remote.deleteContacts(userId, listOf(contactId))
+        // Core returns Unit even when its batch response contains no per-contact result.
+        if (presence(userId, contactId) != RemoteContactPresence.CONFIRMED_ABSENT) {
+            throw IOException("CONTACT_DELETE_READBACK_PENDING")
+        }
     }
 }
 
@@ -271,8 +269,10 @@ internal class ProtonPublicContactGateway(
                 createStageObserver.onStage(ProtonContactCreateStage.PROTECT)
                 val cards = cardCrypto.protect(userId, vCardCodec.encode(mutation.contact))
                 val plain = cardCrypto.decryptAndVerify(userId, cards)
-                val created = remote.create(userId, cards)
-                confirmedWriteReceipt(userId, mutation.contact, created.id, plain)
+                val id = remote.create(userId, cards)
+                mutation.onAccepted(RemoteContactId(id.id))
+                createStageObserver.onStage(ProtonContactCreateStage.HYDRATE_VERIFY)
+                confirmedWriteReceipt(userId, mutation.contact, id, plain)
             }
             is ContactMutation.Update -> {
                 updateStep(ProtonContactUpdateStage.VALIDATE) {
@@ -325,7 +325,9 @@ internal class ProtonPublicContactGateway(
         expectedPlain: List<ProtonPlainContactCard>,
     ): ContactMutationReceipt {
         val stored = remote.hydrate(userId, id)
-        if (stored.contact.id != id) throw ProtonMalformedContactResponse()
+        if (stored.contact.id != id) throw ProtonHydrationMalformedResponse(
+            GatewayContactHydrationCategory.UID_ID_CONSISTENCY,
+        )
         val actualPlain = cardCrypto.decryptAndVerify(userId, stored.contactCards)
         if (comparableContactCards(expectedPlain) != comparableContactCards(actualPlain)) {
             throw IOException("CONTACT_WRITE_READBACK_PENDING")

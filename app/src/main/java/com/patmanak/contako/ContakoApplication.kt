@@ -20,7 +20,7 @@ import com.patmanak.contako.data.sync.AndroidExistingContactPlanRepairReason
 import android.app.Application
 import com.patmanak.contako.android.sync.AndroidAccountSyncRunnerResolver
 import com.patmanak.contako.android.sync.ContakoSyncAdapterRuntime
-import com.patmanak.contako.android.account.AccountRemovalCoordinator
+import com.patmanak.contako.android.account.completeAccountRemoval
 import com.patmanak.contako.android.account.ContakoAccountRemovalRuntime
 import com.patmanak.contako.android.account.AccountProvisioningResult
 import com.patmanak.contako.android.account.AccountSignOutCoordinator
@@ -28,9 +28,11 @@ import com.patmanak.contako.data.local.ContakoDatabase
 import com.patmanak.contako.data.local.hasAccountScopedData
 import com.patmanak.contako.data.local.RoomContactRepository
 import com.patmanak.contako.data.proton.ProtonGateCRuntime
+import com.patmanak.contako.data.proton.ProtectedRuntimeStartup
 import com.patmanak.contako.data.proton.GateCInteractiveHumanVerification
 import com.patmanak.contako.data.sync.ProductionSharedSyncRuntime
 import com.patmanak.contako.data.sync.composeProductionSharedSyncRuntime
+import com.patmanak.contako.data.sync.productionSyncDependencies
 import com.patmanak.contako.domain.repository.ContactRepository
 import com.patmanak.contako.data.sync.RoomSyncRecoveryDataSource
 import com.patmanak.contako.data.sync.AndroidNetworkStateProvider
@@ -62,6 +64,9 @@ import com.patmanak.contako.domain.sync.SyncTrigger
 class ContakoApplication : Application(), ContakoSyncAdapterRuntime, ContakoAccountRemovalRuntime {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val database: ContakoDatabase by lazy { ContakoDatabase.create(this) }
+    private val protectedStartup = ProtectedRuntimeStartup(::initializeProtectedRuntime)
+
+    internal fun startProtectedRuntime(): Boolean = protectedStartup.startIfAvailable()
 
     internal suspend fun currentDiagnosticIssues(): com.patmanak.contako.diagnostics.DiagnosticCurrentIssues =
         com.patmanak.contako.data.local.RoomDiagnosticIssueCollector(database).collect(protonGateCRuntime.accountScope)
@@ -117,7 +122,7 @@ class ContakoApplication : Application(), ContakoSyncAdapterRuntime, ContakoAcco
         composeProductionSharedSyncRuntime(
             this,
             database,
-            protonGateCRuntime,
+            productionSyncDependencies(protonGateCRuntime),
             stopScheduling = syncSchedulingPolicy::close,
             syncRunnerObserver = object : com.patmanak.contako.domain.sync.SyncRunnerObserver {
                 override fun onRequest(trigger: SyncTrigger, scope: com.patmanak.contako.domain.sync.SyncScope,
@@ -264,18 +269,24 @@ class ContakoApplication : Application(), ContakoSyncAdapterRuntime, ContakoAcco
     override fun onCreate() {
         super.onCreate()
         com.patmanak.contako.diagnostics.SyncDiagnosticJournal.initialize(
-            java.io.File(noBackupFilesDir, "sync-diagnostics/journal.txt"), applicationScope,
+            java.io.File(noBackupFilesDir, "sync-diagnostics"), applicationScope,
         )
+        if (!instrumentationStartupSuppressed) startProtectedRuntime()
+    }
+
+    private fun initializeProtectedRuntime() {
+        // Instantiate the guarded runtime before starting scheduling or asynchronous observers.
+        val runtime = protonGateCRuntime
         if (!instrumentationStartupSuppressed) syncSchedulingPolicy.initialize()
         if (BuildConfig.SANITIZED_DIAGNOSTICS || BuildConfig.SYNC_DIAGNOSTICS) applicationScope.launch {
-            RoomSyncStatusStore(database).observe(protonGateCRuntime.accountScope.value)
+            RoomSyncStatusStore(database).observe(runtime.accountScope.value)
                 .catch { /* Optional diagnostics MUST NOT terminate the application on a Room read failure. */ }
                 .collect { status ->
                     if (status == null) return@collect
                     val contactCount = runCatching {
                         database.openHelper.readableDatabase.query(
                             "SELECT COUNT(*) FROM contacts WHERE account_id = ? AND is_deleted = 0",
-                            arrayOf(protonGateCRuntime.accountScope.value),
+                            arrayOf(runtime.accountScope.value),
                         ).use { rows -> rows.moveToFirst(); rows.getLong(0) }
                     }.getOrNull() ?: return@collect
                     SanitizedDiagnosticLog.write(SanitizedDiagnosticEvent.SyncStatus(
@@ -308,10 +319,12 @@ class ContakoApplication : Application(), ContakoSyncAdapterRuntime, ContakoAcco
     internal fun invalidateAndroidAvailability() = sharedSyncRuntime.invalidateAndroidAvailability()
 
     override val androidAccountSyncRunnerResolver: AndroidAccountSyncRunnerResolver
-        get() = sharedSyncRuntime.androidAccountSyncRunnerResolver
+        get() = AndroidAccountSyncRunnerResolver { account ->
+            if (startProtectedRuntime()) sharedSyncRuntime.androidAccountSyncRunnerResolver.resolve(account) else null
+        }
 
-    override val accountRemovalCoordinator: AccountRemovalCoordinator
-        get() = sharedSyncRuntime.accountRemovalCoordinator
+    override fun requestAccountRemoval(account: android.accounts.Account, onResult: (Boolean) -> Unit) =
+        applicationScope.completeAccountRemoval({ sharedSyncRuntime.accountRemovalCoordinator.remove(account) }, onResult)
 
     internal val accountSignOutCoordinator: AccountSignOutCoordinator
         get() = sharedSyncRuntime.accountSignOutCoordinator

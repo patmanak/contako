@@ -262,7 +262,7 @@ internal class RoomAndroidProviderIdentityResolver(
                     AndroidProviderIdentityResolution.Bound(resolved)
                 }
                 val decoded = AndroidProviderRowCodec(candidateResolver, photoCapture, missingPhotoReference)
-                    .decode(accountName, canonicalContactId, raw.rawContactId, route.contactRows.rows)
+                    .decode(accountName, canonicalContactId, raw.rawContactId, route.contactRows.rows, raw.isFavorite)
                 if (moves.isEmpty() && transitions.isEmpty()) return@withTransaction diagnostic.reject(AndroidBindingRecoveryReason.NO_RELOCATIONS)
                 if (detached && (transitions.isEmpty() || moves.isNotEmpty()))
                     return@withTransaction diagnostic.reject(AndroidBindingRecoveryReason.UNSUPPORTED_RELOCATION)

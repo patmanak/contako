@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.patmanak.contako.data.android.RoomAndroidProjectionLedger
+import com.patmanak.contako.data.android.mapping.AndroidContactSnapshotBinaryCodec
 import com.patmanak.contako.data.android.mapping.AndroidGroupMembershipAvailability
 import com.patmanak.contako.data.android.mapping.AndroidGroupMembershipSnapshot
 import com.patmanak.contako.data.android.mapping.AndroidGroupMembershipSnapshotBinaryCodec
@@ -18,6 +19,7 @@ import com.patmanak.contako.data.local.*
 import com.patmanak.contako.domain.model.CanonicalContact
 import com.patmanak.contako.domain.model.ContactValue
 import com.patmanak.contako.domain.model.ContactValueKind
+import com.patmanak.contako.domain.model.PreservationEnvelope
 import com.patmanak.contako.domain.repository.SaveResult
 import com.patmanak.contako.domain.sync.TargetedRecoveryPrerequisite
 import kotlinx.coroutines.runBlocking
@@ -45,6 +47,89 @@ class TargetedAndroidProjectionDeviceTest {
     @After fun cleanup() {
         database.close()
         application.deleteDatabase(NAME)
+    }
+
+    @Test fun legacyOwnedStarSurvivesCleanAndPendingProjectionButCanThenBeRemoved() = runBlocking {
+        val repository = RoomContactRepository(database)
+        val dao = database.androidProjectionLedgerDao()
+        val mapper = CanonicalAndroidContactMapper()
+        for ((index, pending) in listOf(false, true).withIndex()) {
+            val id = "legacy-$index"
+            val locator = index + 1L
+            seed(id, locator)
+            val original = requireNotNull(repository.getContact(ACCOUNT.value, id))
+            val v1 = mapper.project(original).copy(hasFavoriteObservation = false)
+            val oldFingerprint = mapper.fingerprint(v1).sha256Hex
+            val contact = if (pending) {
+                assertTrue(repository.saveContact(original.copy(lastName = "Pending edit")) is SaveResult.Saved)
+                requireNotNull(repository.getContact(ACCOUNT.value, id))
+            } else original
+            val stored = requireNotNull(dao.get(ACCOUNT.value, id)).copy(
+                canonicalProjectionFingerprint = oldFingerprint, androidBaselineFingerprint = oldFingerprint,
+                pendingProjectionFingerprint = oldFingerprint.takeIf { pending },
+                projectionState = if (pending) "WRITE_PENDING" else "CLEAN",
+            )
+            dao.update(stored)
+            dao.upsertBaseline(AndroidProjectionBaselineEntity(ACCOUNT.value, id, oldFingerprint, AndroidContactSnapshotBinaryCodec.encode(v1)))
+            val header = AndroidContactSnapshotBinaryCodec.favoriteFormatHeader
+            assertTrue(dao.getFavoriteObservations(ACCOUNT.value, listOf(id), header).isEmpty())
+            val raw = AndroidOwnedRawContact(locator, id, original.remoteContactId, false, false, 8, isFavorite = true)
+            assertNull(adoptLegacyAndroidFavorite(database, context, stored, contact, raw) { raw.copy(version = 9) })
+            assertNull(adoptLegacyAndroidFavorite(database, context, stored, contact, raw.copy(dirty = true)) { raw })
+            assertNull(adoptLegacyAndroidFavorite(database, context, stored, contact, raw.copy(sourceIdentity = "foreign")) { raw })
+            assertEquals(contact, repository.getContact(ACCOUNT.value, id))
+            val migrated = requireNotNull(adoptLegacyAndroidFavorite(database, context, stored, contact, raw) { raw })
+            assertTrue(migrated.contact.isFavorite)
+            assertEquals(contact.values, migrated.contact.values)
+            assertEquals(contact.lastName, migrated.contact.lastName)
+            assertEquals(stored.pendingProjectionFingerprint, migrated.ledger.pendingProjectionFingerprint)
+            assertEquals(if (pending) "WRITE_PENDING" else "REPAIR_REQUIRED", migrated.ledger.projectionState)
+            assertEquals(true, dao.getFavoriteObservations(ACCOUNT.value, listOf(id), header).single().isFavorite)
+            val committed = requireNotNull(RoomAndroidProjectionLedger(database).loadBaseline(ACCOUNT, id))
+            assertTrue(committed.hasFavoriteObservation && committed.isFavorite)
+            assertEquals(v1.rows, committed.rows)
+            assertEquals(migrated.contact.revision, database.outboxDao().get(ACCOUNT.value, "CONTACT", id)?.revision)
+            assertTrue(repository.saveContact(migrated.contact.copy(isFavorite = false)) is SaveResult.Saved)
+            val removal = requireNotNull(repository.getContact(ACCOUNT.value, id))
+            val current = requireNotNull(adoptLegacyAndroidFavorite(database, context, migrated.ledger, removal, raw) {
+                error("A v2 receipt must use ordinary projection")
+            })
+            assertFalse(current.contact.isFavorite)
+            assertTrue(mapper.planProjection(mapper.project(removal).copy(isFavorite = true), current.contact).favoriteChanged)
+        }
+    }
+
+    @Test fun falseFromAnUnobservedAndroidStarDoesNotClearAMigratedPrivateFavorite() = runBlocking {
+        seed("legacy-private-star", 1)
+        val mapper = CanonicalAndroidContactMapper()
+        val dao = database.androidProjectionLedgerDao()
+        val contact = requireNotNull(database.contactDao().get(ACCOUNT.value, "legacy-private-star")).toDomain().copy(isFavorite = true)
+        val v1 = mapper.project(contact.copy(isFavorite = false)).copy(hasFavoriteObservation = false)
+        val fingerprint = mapper.fingerprint(v1).sha256Hex
+        val ledger = requireNotNull(dao.get(ACCOUNT.value, contact.id)).copy(projectionState = "CLEAN",
+            androidBaselineFingerprint = fingerprint, canonicalProjectionFingerprint = fingerprint)
+        dao.update(ledger)
+        dao.upsertBaseline(AndroidProjectionBaselineEntity(ACCOUNT.value, contact.id, fingerprint, AndroidContactSnapshotBinaryCodec.encode(v1)))
+        database.contactDao().upsert(contact.toEntity())
+        val raw = AndroidOwnedRawContact(1, contact.id, contact.remoteContactId, false, false, 8, isFavorite = false)
+        val kept = requireNotNull(adoptLegacyAndroidFavorite(database, context, ledger, contact, raw) { raw })
+        val native = mapper.project(contact).copy(isFavorite = false)
+        assertTrue(mapper.planProjection(native, kept.contact).desired.isFavorite)
+        assertTrue(mapper.applyControlledDelta(contact, native.copy(hasFavoriteObservation = false), native).contact.isFavorite)
+        assertTrue(database.outboxDao().getAll(ACCOUNT.value).isEmpty())
+
+        val envelope = PreservationEnvelope(mapOf("proton-card-3-0" to
+            "BEGIN:VCARD\r\nVERSION:4.0\r\nX-CONTAKO-FAVORITE:1\r\nEND:VCARD"))
+        database.contactPayloadDao().upsert(envelope.toEntity(ACCOUNT.value, contact.id))
+        val repository = RoomContactRepository(database)
+        assertTrue(repository.saveContact(contact.copy(isFavorite = false)) is SaveResult.Saved)
+        val removal = requireNotNull(repository.getContact(ACCOUNT.value, contact.id))
+        val pending = database.outboxDao().getAll(ACCOUNT.value).single()
+        val stillStarred = raw.copy(isFavorite = true)
+        val withIntent = requireNotNull(adoptLegacyAndroidFavorite(database, context, ledger, removal, stillStarred) { stillStarred })
+        assertFalse(withIntent.contact.isFavorite)
+        assertEquals(removal.revision, withIntent.contact.revision)
+        assertEquals(pending, database.outboxDao().getAll(ACCOUNT.value).single())
     }
 
     @Test fun onlyOneOfThreeHundredContactsIsExecutedAndItsIndependentIssueIsCleared() = runBlocking {
@@ -148,7 +233,7 @@ class TargetedAndroidProjectionDeviceTest {
     @Test fun nativePartialAttributionRequiresTheExactIngestIssueToBeDurablyRecorded() = runBlocking {
         seed("target", 42)
         val coordinator = ProductionAndroidContactObservationCoordinator(database, RoomContactRepository(database),
-            { _, _, _, _, _, _ -> error("A rejected baseline cannot acknowledge native intent") })
+            { _, _, _, _, _, _, _ -> error("A rejected baseline cannot acknowledge native intent") })
         coordinator.acceptGroupCatalog(context, listOf(AndroidOwnedGroupRowPage(
             com.patmanak.contako.data.android.provider.AndroidProviderAccountName(context.androidAccountName),
             0, emptyList(), null)))
@@ -293,7 +378,7 @@ class TargetedAndroidProjectionDeviceTest {
 
     private fun coordinator(executor: AndroidProjectionItemExecutor) = RoomBoundedAndroidProjectionCoordinator(database,
         executor, groupProjectionCoordinator = { error("A targeted copy cannot project unrelated groups") },
-        presenceVerifier = { _, _ -> error("Targeted repair must not bypass item verification for CLEAN rows") })
+        presenceVerifier = { _, _, _ -> error("Targeted repair must not bypass item verification for CLEAN rows") })
 
     private suspend fun seed(id: String, rawId: Long) {
         val canonical = CanonicalContact(ACCOUNT.value, id, displayName = "Synthetic $id",
@@ -314,11 +399,14 @@ class TargetedAndroidProjectionDeviceTest {
     private suspend fun writeReceipt(id: String) {
         val canonical = requireNotNull(database.contactDao().get(ACCOUNT.value, id)).toDomain()
         val mapper = CanonicalAndroidContactMapper()
-        val fingerprint = mapper.fingerprint(mapper.project(canonical)).sha256Hex
+        val contactSnapshot = mapper.project(canonical)
+        val fingerprint = mapper.fingerprint(contactSnapshot).sha256Hex
         val ledger = requireNotNull(database.androidProjectionLedgerDao().get(ACCOUNT.value, id))
         database.androidProjectionLedgerDao().update(ledger.copy(projectionState = "CLEAN",
             canonicalProjectionFingerprint = fingerprint, androidBaselineFingerprint = fingerprint,
             pendingProjectionFingerprint = null, adoptionState = "ADOPTED"))
+        database.androidProjectionLedgerDao().upsertBaseline(AndroidProjectionBaselineEntity(ACCOUNT.value, id, fingerprint,
+            AndroidContactSnapshotBinaryCodec.encode(contactSnapshot)))
         val snapshot = AndroidGroupMembershipSnapshot.create(ACCOUNT.value, id, null,
             AndroidGroupMembershipAvailability.NO_EMAIL, emptyList())
         val encoded = AndroidGroupMembershipSnapshotBinaryCodec.encode(snapshot)

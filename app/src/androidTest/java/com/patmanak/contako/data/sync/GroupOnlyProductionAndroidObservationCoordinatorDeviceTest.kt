@@ -142,7 +142,7 @@ class GroupOnlyProductionAndroidObservationCoordinatorDeviceTest {
         val contacts = ExistingProductionAndroidContactObservationCoordinator(
             database,
             repository,
-            acknowledger = { accountName, rawId, version, claim, source, claimAfter ->
+            acknowledger = { accountName, rawId, version, claim, source, claimAfter, _ ->
                 assertEquals(AndroidProviderAccountName(ANDROID_ACCOUNT), accountName)
                 assertEquals(51L, rawId)
                 assertEquals(1L, version)

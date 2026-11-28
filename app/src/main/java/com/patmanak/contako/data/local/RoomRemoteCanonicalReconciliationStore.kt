@@ -23,6 +23,9 @@ internal class RoomRemoteCanonicalReconciliationStore(
     private val database: ContakoDatabase,
     private val evidenceClock: () -> Long = System::currentTimeMillis,
 ) : RemoteCanonicalReconciliationStore {
+    override suspend fun activeRemoteIds(account: AccountScope): Set<RemoteContactId> =
+        database.contactDao().activeRemoteContactIds(account.value).mapTo(mutableSetOf(), ::RemoteContactId)
+
     override suspend fun identityRepairContacts(account: AccountScope): Set<RemoteContactId> = database.withTransaction {
         val result = mutableSetOf<RemoteContactId>()
         recoveryGroups(account.value).forEach { group ->
@@ -160,8 +163,11 @@ internal class RoomRemoteCanonicalReconciliationStore(
         checkLocalReconciliationInvariant(outbox != null && outbox.revision == local.pendingMutationRevision,
             LocalReconciliationInvariant.INTENT_REVISION)
         checkNotNull(outbox)
-        val deliveredProjection = if (verifiedUniqueCreation) RoomContactUploadOverlays(database).wireProjection(local) else null
-        if (verifiedUniqueCreation && outbox.requiresReconciliation && outbox.remoteVersion == null &&
+        val acceptedIdentity = local.remoteContactId == verified.id.value && outbox.remoteIdentity == verified.id.value &&
+            local.remoteVersion == null && local.conflictState == null && remote.remoteVCardUid == (local.remoteVCardUid ?: local.id)
+        val verifyingCreation = (verifiedUniqueCreation || acceptedIdentity) && outbox.requiresReconciliation && outbox.remoteVersion == null
+        val deliveredProjection = if (verifyingCreation) RoomContactUploadOverlays(database).wireProjection(local) else null
+        if (verifyingCreation && verified.version != null &&
             outbox.operation == MutationOperation.UPSERT.name && !local.isDeleted &&
             deliveredProjection != null &&
             com.patmanak.contako.data.proton.equivalentContactSubmission(deliveredProjection, remote) &&

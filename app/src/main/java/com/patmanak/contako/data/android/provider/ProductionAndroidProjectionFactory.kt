@@ -50,12 +50,12 @@ internal fun productionAndroidProjectionCoordinator(
         skipObserver = skipObserver,
         groupProjectionCoordinator = ProductionAndroidCanonicalGroupProjectionCoordinator(database, contentResolver),
         canonicalMapper = mapper,
-        presenceVerifier = AndroidCleanProjectionPresenceVerifier { context, candidates ->
+        presenceVerifier = AndroidCleanProjectionPresenceVerifier { context, candidates, favorites ->
             val metadata = reader.readOwnedRawContactMetadata(
                 AndroidProviderAccountName(context.androidAccountName),
                 candidates.mapNotNull { it.rawContactLocator }.toSet(),
             )
-            cleanProjectionIdsWithOwnedMetadata(candidates, metadata)
+            cleanProjectionIdsWithOwnedMetadata(candidates, metadata, favorites)
         },
     )
 }
@@ -71,12 +71,14 @@ internal fun offlineAndroidProjectionMapper(
 internal fun cleanProjectionIdsWithOwnedMetadata(
     candidates: List<com.patmanak.contako.data.local.AndroidProjectionLedgerEntity>,
     metadata: List<AndroidOwnedRawContact>,
+    favoriteObservations: Map<String, Boolean>,
 ): Set<String> {
     val byLocator = metadata.groupBy { it.rawContactId }
     return candidates.mapNotNull { ledger ->
         val raw = byLocator[ledger.rawContactLocator]?.singleOrNull() ?: return@mapNotNull null
         if (raw.dirty || raw.deleted || raw.sourceIdentity != ledger.sourceIdentity ||
-            raw.canonicalContactIdClaim != ledger.canonicalContactId || ledger.sourceIdentity == null
+            raw.canonicalContactIdClaim != ledger.canonicalContactId || ledger.sourceIdentity == null ||
+            favoriteObservations[ledger.canonicalContactId] != raw.isFavorite
         ) null else ledger.canonicalContactId
     }.toSet()
 }

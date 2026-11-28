@@ -55,6 +55,24 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ContactsViewModelTest {
+    @Test fun favoriteCanBeRemovedThroughAnExistingContactEditorWithoutLosingOtherValues() = runTest(dispatcher) {
+        val original = contact("favorite", "Fixture", "email", "fixture@example.test").copy(isFavorite = true)
+        val repository = FakeRepository(listOf(original))
+        val model = ContactsViewModel(repository, FakeSyncRecoveryDataSource(), directoryDispatcher = dispatcher)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.uiState.collect {} }
+        runCurrent()
+        model.editContact(original)
+        runCurrent()
+        val draft = requireNotNull(model.uiState.value.contactEditor)
+        assertTrue(draft.isFavorite)
+        model.updateContactEditor(draft.copy(isFavorite = false))
+        model.saveContact()
+        runCurrent()
+        val saved = requireNotNull(repository.savedContact)
+        assertFalse(saved.isFavorite)
+        assertEquals(original.valuesOf(ContactValueKind.EMAIL).map { it.value }, saved.valuesOf(ContactValueKind.EMAIL).map { it.value })
+    }
+
     @Test fun compatibilityHelpAndBackPreserveDraftValidationAndPendingIntentWithoutSaving() = runTest(dispatcher) {
         val original = contact("help", "Synthetic", "email", "fixture@example.test").copy(revision = 7, pendingMutationRevision = 7,
             values = listOf(ContactValue("date", ContactValueKind.BIRTHDAY, "2000-01-02", order = 0)))
@@ -810,6 +828,23 @@ class ContactsViewModelTest {
             advanceUntilIdle()
             assertEquals(1, repository.deleteCount)
         }
+    }
+
+    @Test
+    fun rejectedStaleGroupKeepsTheDraftAndUsesTheOpeningBaseline() = runTest(dispatcher) {
+        val repository = FakeRepository(emptyList())
+        val original = ContactGroup(LOCAL_ACCOUNT_ID, "target", "Original", revision = 5)
+        repository.groupSave = { SaveResult.Rejected(setOf(com.patmanak.contako.domain.repository.SaveValidationIssue.STALE_GROUP_EDIT)) }
+        val model = ContactsViewModel(repository, directoryDispatcher = dispatcher)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.uiState.collect {} }
+        model.editGroup(original)
+        advanceUntilIdle()
+        model.updateGroupEditor(requireNotNull(model.uiState.value.groupEditor).copy(name = "Renamed"))
+        model.saveGroup()
+        advanceUntilIdle()
+        assertEquals(original, repository.savedGroupBaseline)
+        assertEquals("Renamed", model.uiState.value.groupEditor?.name)
+        assertEquals(UiMessage.STALE_GROUP_EDIT, model.uiState.value.groupEditor?.validationError)
     }
 
     @Test
@@ -2386,6 +2421,7 @@ class ContactsViewModelTest {
         var contactSave: suspend (CanonicalContact) -> SaveResult<CanonicalContact> = { SaveResult.Saved(it) }
         var savedBaseline: com.patmanak.contako.domain.repository.ContactEditBaseline? = null
         var savedGroup: ContactGroup? = null
+        var savedGroupBaseline: ContactGroup? = null
         var groupSaveCount = 0
         var deleteCount = 0
         var deleteAction: suspend () -> Unit = {}
@@ -2428,8 +2464,9 @@ class ContactsViewModelTest {
             deleteAction()
         }
 
-        override suspend fun saveGroup(group: ContactGroup): SaveResult<ContactGroup> {
+        override suspend fun saveGroup(group: ContactGroup, baseline: ContactGroup?): SaveResult<ContactGroup> {
             groupSaveCount++
+            savedGroupBaseline = baseline
             savedGroup = group
             return groupSave(group)
         }

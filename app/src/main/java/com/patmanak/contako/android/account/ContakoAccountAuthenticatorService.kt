@@ -9,7 +9,10 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.IBinder
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /** Framework authenticator only; Proton credentials and tokens never cross this boundary. */
 internal class ContakoAccountAuthenticator(private val context: Context) :
@@ -61,18 +64,37 @@ internal class ContakoAccountAuthenticator(private val context: Context) :
     override fun getAccountRemovalAllowed(
         response: AccountAuthenticatorResponse?,
         account: Account?,
-    ): Bundle = Bundle().apply {
-        val coordinator = (context.applicationContext as? ContakoAccountRemovalRuntime)
-            ?.accountRemovalCoordinator
-        val allowed = account != null && coordinator != null && runBlocking {
-            coordinator.remove(account)
+    ): Bundle? {
+        val runtime = context.applicationContext as? ContakoAccountRemovalRuntime
+        if (response == null || account?.type != ContakoAndroidAccountContract.ACCOUNT_TYPE || runtime == null) {
+            return removalDecision(false)
         }
+        // A null return transfers completion to AccountAuthenticatorResponse. The application's
+        // cleanup remains serialized and checkpointed even if the service is unbound.
+        runtime.requestAccountRemoval(account) { allowed -> response.onResult(removalDecision(allowed)) }
+        return null
+    }
+
+    private fun removalDecision(allowed: Boolean) = Bundle().apply {
         putBoolean(AccountManager.KEY_BOOLEAN_RESULT, allowed)
     }
 
     private fun unsupported(): Bundle = Bundle().apply {
         putInt(AccountManager.KEY_ERROR_CODE, AccountManager.ERROR_CODE_UNSUPPORTED_OPERATION)
     }
+}
+
+internal fun CoroutineScope.completeAccountRemoval(remove: suspend () -> Boolean, onResult: (Boolean) -> Unit) {
+    var allowed = false
+    launch(Dispatchers.IO) {
+        try {
+            allowed = remove()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // An incomplete or unverifiable cleanup cannot authorize Android account removal.
+        }
+    }.invokeOnCompletion { cause -> onResult(cause == null && allowed) }
 }
 
 class ContakoAccountAuthenticatorService : Service() {

@@ -554,6 +554,24 @@ class AuthenticationViewModelTest {
     }
 
     @Test
+    fun `suspension leaves the credential form and prevents another submission until explicitly dismissed`() = runTest(dispatcher) {
+        val port = FakeAuthenticationFlowPort(signInResult = { AuthenticationStep.SignInRestricted })
+        val viewModel = AuthenticationViewModel(port)
+        advanceUntilIdle()
+        viewModel.submitSignIn("account".toCharArray(), "password".toCharArray())
+        advanceUntilIdle()
+        assertEquals(AuthenticationDestination.SIGN_IN_RESTRICTED, viewModel.state.value.destination)
+        val password = "password".toCharArray()
+        viewModel.submitSignIn("account".toCharArray(), password)
+        advanceUntilIdle()
+        assertTrue(password.isCleared())
+        assertEquals(1, port.signInCalls)
+        viewModel.cancelAuthentication()
+        advanceUntilIdle()
+        assertEquals(AuthenticationDestination.SIGN_IN, viewModel.state.value.destination)
+    }
+
+    @Test
     fun `repeated back cannot cancel and restart cleanup already in progress`() = runTest(dispatcher) {
         val releaseCleanup = CompletableDeferred<Unit>()
         val port = FakeAuthenticationFlowPort(

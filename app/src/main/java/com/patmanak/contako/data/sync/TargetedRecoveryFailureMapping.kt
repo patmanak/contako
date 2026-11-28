@@ -6,6 +6,7 @@ import com.patmanak.contako.domain.sync.TargetedRecoveryFailure
 /** Durable storage keeps the exact gateway category; UI uses this closed, payload-free cause. */
 internal fun GatewayFailureCategory.toTargetedRecoveryFailure(): TargetedRecoveryFailure = when (this) {
     GatewayFailureCategory.AUTHENTICATION_REQUIRED,
+    GatewayFailureCategory.SIGN_IN_RESTRICTED,
     GatewayFailureCategory.HUMAN_VERIFICATION_REQUIRED,
     GatewayFailureCategory.UNSUPPORTED_AUTHENTICATION -> TargetedRecoveryFailure.AUTHENTICATION
     GatewayFailureCategory.NETWORK_UNAVAILABLE,

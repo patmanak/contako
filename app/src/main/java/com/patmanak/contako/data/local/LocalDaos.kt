@@ -44,6 +44,9 @@ internal data class BlockedSyncItemRecord(
 
 @Dao
 internal interface ContactDao {
+    @Query("SELECT DISTINCT remote_contact_id FROM contacts WHERE account_id=:accountId AND remote_contact_id IS NOT NULL AND is_deleted=0")
+    suspend fun activeRemoteContactIds(accountId: String): List<String>
+
     @Query("SELECT * FROM contacts WHERE account_id=:accountId AND remote_contact_id=:remoteId LIMIT 2")
     suspend fun getEntitiesByRemoteContactId(accountId: String, remoteId: String): List<ContactEntity>
     @Query("SELECT * FROM contacts WHERE account_id=:accountId AND (remote_vcard_uid=:uid OR id=:uid) LIMIT 2")
@@ -174,6 +177,16 @@ internal interface ContactGroupDao {
     @Query("SELECT DISTINCT remote_label_id FROM contact_groups " +
         "WHERE account_id = :accountId AND is_deleted = 0 AND remote_label_id IS NOT NULL")
     suspend fun knownActiveRemoteIds(accountId: String): List<String>
+
+    @Query("""
+        SELECT g.remote_label_id FROM contact_groups g
+        JOIN outbox_mutations o ON o.account_id = g.account_id AND o.aggregate_id = g.id
+            AND o.revision = g.pending_mutation_revision AND o.aggregate_type = 'GROUP'
+        WHERE g.account_id = :accountId AND g.is_deleted = 1 AND g.remote_label_id IS NOT NULL
+            AND o.operation = 'DELETE' AND o.blocked_reason IS NULL
+            AND (o.state = 'IN_FLIGHT' OR (o.state = 'PENDING' AND o.requires_reconciliation = 1))
+    """)
+    suspend fun interruptedDeleteRemoteIds(accountId: String): List<String>
 
     @Transaction
     @Query("SELECT * FROM contact_groups WHERE account_id = :accountId AND remote_label_id = :remoteLabelId LIMIT 1")
@@ -590,6 +603,9 @@ internal interface ContactInventoryCheckpointDao {
     @Query("SELECT * FROM contact_inventory_checkpoints WHERE account_id = :accountId")
     suspend fun getCheckpoint(accountId: String): ContactInventoryCheckpointEntity?
 
+    @Query("SELECT COUNT(*) FROM contact_inventory_entries WHERE account_id = :accountId")
+    suspend fun countEntries(accountId: String): Int
+
     @Query("SELECT * FROM contact_inventory_entries WHERE account_id = :accountId ORDER BY contact_id")
     suspend fun getEntries(accountId: String): List<ContactInventoryEntryEntity>
 
@@ -630,6 +646,9 @@ internal interface ContactInventoryCheckpointDao {
 
     @Query("DELETE FROM contact_inventory_entries WHERE account_id = :accountId")
     suspend fun deleteEntries(accountId: String)
+
+    @Query("DELETE FROM contact_inventory_entries WHERE account_id = :accountId AND contact_id IN (:ids)")
+    suspend fun deleteChangedEntries(accountId: String, ids: List<String>)
 
     @Insert
     suspend fun insertEntries(entries: List<ContactInventoryEntryEntity>)
@@ -735,6 +754,8 @@ internal interface FullRepairProgressDao {
     )
     suspend fun clearPublished(accountId: String, expectedRevision: Long): Int
 }
+
+internal class AndroidFavoriteObservation(val contactId: String, val isFavorite: Boolean)
 
 @Dao
 internal interface AndroidProjectionLedgerDao {
@@ -890,6 +911,20 @@ internal interface AndroidProjectionLedgerDao {
         accountId: String,
         canonicalContactId: String,
     ): AndroidProjectionBaselineEntity?
+
+    /** Read only the versioned header and the trailing STARRED byte of a bounded receipt page. */
+    @Query(
+        """
+        SELECT b.canonical_contact_id AS contactId, substr(b.encoded_snapshot, -1) = X'01' AS isFavorite
+        FROM android_projection_baselines b JOIN android_projection_ledger l
+            ON b.account_id = l.account_id AND b.canonical_contact_id = l.canonical_contact_id
+            AND b.fingerprint = l.android_baseline_fingerprint
+        WHERE b.account_id = :accountId AND b.canonical_contact_id IN (:contactIds)
+          AND substr(b.encoded_snapshot, 1, 8) = :header AND substr(b.encoded_snapshot, -1) IN (X'00', X'01')
+        """,
+    )
+    suspend fun getFavoriteObservations(accountId: String, contactIds: List<String>, header: ByteArray):
+        List<AndroidFavoriteObservation>
 
     @Upsert
     suspend fun upsertBaseline(baseline: AndroidProjectionBaselineEntity)

@@ -1,5 +1,31 @@
 # Functional test plan
 
+## Favorites across peers
+
+Star a synthetic contact in Contako, then reopen it and apply the Favorites
+filter. Read the owned Android raw contact and the verified Proton cards. The
+raw contact MUST be starred and only the encrypted and signed card MUST contain
+the favorite marker. Edit just the note on Proton Web. Verify both the new note
+and the original favorite after incremental synchronization.
+
+Remove the star in Android Contacts and verify its removal in Room, the filter
+and a fresh Proton read. Repeat with an aggregate that includes a foreign raw
+contact. Compare both raw records and confirm foreign fields survive. Repeat an
+unchanged pass and a restart. For competing edits, compare the favorite in each
+stored conflict snapshot and select each version in separate runs. Include an
+upgrade from the previous Room schema. Cover an owned Android star predating
+star observation, a private favorite with opaque extensions after it and a
+pinned conflict snapshot. Removing a star after upgrade MUST remain possible.
+Combine **Favorites** and **Hide alias-only contacts** with a starred alias.
+
+## Sync integrity and maintenance
+
+Seed 2,000 unrelated pending deletions and recheck one other Proton contact.
+Count the targeted GET and assert zero unrelated existence reads. Verify every
+deletion intent and tombstone. Run an empty event delta on a 2,000-entry
+inventory, then update one entry. Only the checkpoint and the changed entry
+may be written. Record both timings separately on the physical device.
+
 For mutation interruption changes, use controlled synthetic contacts with repeated
 fields and per-email groups. Compare Contako, Proton and the source-owned Android
 copy after creation, successive edits, restart and deletion. A newer edit made
@@ -639,6 +665,28 @@ untouched values independently on each peer:
   acknowledgement may remain; ownership/version guards MUST stay effective.
 
 ## Recovery and partial-delivery acceptance
+
+- Interrupt immediately after a successful create response, including a rate
+  limit on its first card read. Reopen the database, verify the same remote ID
+  and compare the stored fields. Count exactly one POST. Also send a delete
+  whose batch response omits the requested ID and keep it pending until its
+  absence is confirmed individually.
+- Interrupt a first import after its first durable batch. Remove an imported
+  contact on Proton before retrying. The next complete inventory MUST confirm
+  its absence while preserving any pending local edit. A healthy no-change
+  pass over a large directory MUST write zero inventory entry rows.
+- Keep a group editor open across a remote member addition or group deletion.
+  Save a local rename and check both membership and deletion state. Interrupt
+  a local group deletion before upload, rename the remote group, and resume.
+  Also interrupt the first membership scan for a newly received remote group
+  and verify that its preexisting members appear on retry.
+- With an Android primary value awaiting projection, edit only a note or a
+  phonetic component. Compare every independent value and its primary flag
+  with the saved baseline. Place a contact exceeding the provider read limit
+  before a healthy edited contact and verify that the healthy edit completes.
+- Return a 401 on session refresh with a mutation pending. Reauthenticate the
+  same owner and verify its pending fields. Change owners and generate a new
+  diagnostic report. Earlier events and their times MUST be absent.
 
 - During uncertain CREATE recovery, inject 429 into each inventory/card boundary,
   including a deletion of that uncertain creation. Restart before the retry.

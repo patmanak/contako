@@ -169,6 +169,7 @@ private fun ConflictComparedField(row: ConflictComparedRow) {
                 ConflictField.DISPLAY_NAME -> R.string.field_display_name
                 ConflictField.FIRST_NAME -> R.string.field_first_name
                 ConflictField.LAST_NAME -> R.string.field_last_name
+                ConflictField.FAVORITE -> R.string.contact_favorite
                 ConflictField.DELETION -> R.string.conflict_deleted
                 ConflictField.PRESERVATION -> R.string.contact_preserved_section
                 ConflictField.VALUE -> conflictValueLabel(requireNotNull(row.kind))
@@ -203,6 +204,7 @@ private fun ConflictComparedSide(title: Int, ordinal: Int?, text: String?, value
     } else Text(when {
         text == null -> stringResource(R.string.conflict_not_present)
         field == ConflictField.DELETION -> stringResource(if (text == "true") R.string.conflict_deleted else R.string.conflict_contact_kept)
+        field == ConflictField.FAVORITE -> stringResource(if (text == "true") R.string.contact_favorite else R.string.contact_not_favorite)
         else -> text
     })
 }

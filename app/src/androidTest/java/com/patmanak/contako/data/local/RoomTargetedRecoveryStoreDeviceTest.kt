@@ -10,6 +10,7 @@ import com.patmanak.contako.data.android.mapping.AndroidGroupMembershipSnapshot
 import com.patmanak.contako.data.android.mapping.AndroidGroupMembershipSnapshotBinaryCodec
 import com.patmanak.contako.data.android.mapping.AndroidRowKind
 import com.patmanak.contako.data.android.mapping.CanonicalAndroidContactMapper
+import com.patmanak.contako.data.android.mapping.AndroidContactSnapshotBinaryCodec
 import com.patmanak.contako.data.gateway.*
 import com.patmanak.contako.data.proton.ContactInventoryBaseline
 import com.patmanak.contako.data.sync.TargetedRecoveryWorkResult
@@ -478,11 +479,14 @@ class RoomTargetedRecoveryStoreDeviceTest {
         require(!canonical.isDeleted && canonical.valuesOf(ContactValueKind.EMAIL).isEmpty())
         val binding = requireNotNull(database.androidProjectionLedgerDao().getAccount(ACCOUNT.value))
         requireNotNull(binding.androidAccountName)
-        val fingerprint = mapper.fingerprint(mapper.project(canonical)).sha256Hex
+        val contactSnapshot = mapper.project(canonical)
+        val fingerprint = mapper.fingerprint(contactSnapshot).sha256Hex
         val rawLocator = 42L
         database.androidProjectionLedgerDao().insert(AndroidProjectionLedgerEntity(ACCOUNT.value, contactId, 1,
             binding.providerEpoch, rawLocator, requireNotNull(canonical.remoteContactId), fingerprint,
             fingerprint, null, null, "CLEAN", "BASELINED", "NONE", "ADOPTED"))
+        database.androidProjectionLedgerDao().upsertBaseline(AndroidProjectionBaselineEntity(ACCOUNT.value, contactId, fingerprint,
+            AndroidContactSnapshotBinaryCodec.encode(contactSnapshot)))
         val memberships = AndroidGroupMembershipSnapshot.create(ACCOUNT.value, contactId, null,
             AndroidGroupMembershipAvailability.NO_EMAIL, emptyList())
         val encoded = AndroidGroupMembershipSnapshotBinaryCodec.encode(memberships)

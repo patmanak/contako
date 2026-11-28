@@ -17,6 +17,7 @@ data class CanonicalContact(
     val pendingMutationRevision: Long? = null,
     val conflictState: String? = null,
     val isDeleted: Boolean = false,
+    val isFavorite: Boolean = false,
 ) {
     val fullName: String
         get() = listOf(firstName.trim(), lastName.trim())

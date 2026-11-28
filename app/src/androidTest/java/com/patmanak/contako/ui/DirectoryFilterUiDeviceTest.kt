@@ -1,14 +1,22 @@
 package com.patmanak.contako.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -21,19 +29,89 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.room.Room
 import com.patmanak.contako.R
+import com.patmanak.contako.data.local.ContakoDatabase
+import com.patmanak.contako.data.local.RoomContactRepository
+import com.patmanak.contako.domain.model.CanonicalContact
 import com.patmanak.contako.domain.policy.DirectoryFilter
+import com.patmanak.contako.domain.repository.SaveResult
 import com.patmanak.contako.qa.saveSyntheticUiEvidence
 import com.patmanak.contako.ui.theme.ContakoTheme
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-/** Presentation only: no repository, Android account, provider or Proton access. */
+/** Synthetic UI fixtures; the editor journey uses an isolated, in-memory Room database. */
 class DirectoryFilterUiDeviceTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun savedFavoriteAppearsInTheFilteredDirectoryAndCanBeRemoved() {
+        val target = CanonicalContact("synthetic-favorites", "target", displayName = "Amber Fixture")
+        val other = CanonicalContact(target.accountId, "other", displayName = "Birch Fixture")
+        val owner = ViewModelStore()
+        val database = Room.inMemoryDatabaseBuilder(compose.activity.applicationContext, ContakoDatabase::class.java).build()
+        try {
+            val repository = RoomContactRepository(database)
+            runBlocking {
+                listOf(target, other).forEach { assertTrue(repository.saveContact(it) is SaveResult.Saved) }
+            }
+            val model = ViewModelProvider(owner, ContactsViewModel.factory(repository, accountId = target.accountId,
+                navigationState = SavedStateHandle()))[ContactsViewModel::class.java]
+            val favorite = text(R.string.contact_favorite)
+            val edit = text(R.string.contact_edit_action)
+            fun waitForCount(count: Int) {
+                val label = compose.activity.getString(R.string.directory_result_count, count)
+                compose.waitUntil(10_000) {
+                    compose.onAllNodes(hasTestTag("directory_result_count") and hasText(label)).fetchSemanticsNodes().isNotEmpty()
+                }
+            }
+            fun toggleFavorite(expected: Boolean) {
+                compose.onNodeWithText(target.displayName).performClick()
+                compose.onNodeWithContentDescription(edit).performClick()
+                val checkbox = compose.onNodeWithText(favorite)
+                checkbox.performScrollTo()
+                if (expected) checkbox.assertIsOff() else checkbox.assertIsOn()
+                checkbox.performClick()
+                if (expected) checkbox.assertIsOn() else checkbox.assertIsOff()
+                compose.onNodeWithTag(CONTACT_EDITOR_TOP_SAVE_TAG).performClick()
+                compose.waitUntil(10_000) {
+                    compose.onAllNodes(hasContentDescription(edit)).fetchSemanticsNodes().isNotEmpty() &&
+                        compose.onAllNodes(hasContentDescription(favorite)).fetchSemanticsNodes().isNotEmpty() == expected
+                }
+                assertEquals(expected, runBlocking { repository.getContact(target.accountId, target.id)!!.isFavorite })
+                compose.onNodeWithContentDescription(text(R.string.action_back)).performClick()
+            }
+            compose.setContent { ContakoTheme { Box(Modifier.widthIn(max = 420.dp)) { ContakoApp(model) } } }
+            waitForCount(2)
+            compose.onNodeWithText(other.displayName).assertIsDisplayed()
+            toggleFavorite(true)
+            compose.onNodeWithContentDescription(text(R.string.directory_filter)).performClick()
+            compose.onNodeWithText(text(R.string.directory_favorites)).assertIsOff().performClick().assertIsOn()
+            compose.onNodeWithText(text(R.string.directory_apply_filters)).performClick()
+            waitForCount(1)
+            compose.onNodeWithText(target.displayName).assertIsDisplayed()
+            compose.onNodeWithText(other.displayName).assertDoesNotExist()
+            toggleFavorite(false)
+            waitForCount(0)
+            compose.onNodeWithText(text(R.string.directory_filtered_empty)).assertIsDisplayed()
+            compose.onNodeWithContentDescription(compose.activity.getString(R.string.directory_remove_filter,
+                text(R.string.directory_favorites))).performClick()
+            waitForCount(2)
+            compose.onNodeWithTag("directory_active_filters").assertDoesNotExist()
+            compose.onNodeWithText(target.displayName).assertIsDisplayed()
+            compose.onNodeWithText(other.displayName).assertIsDisplayed()
+        } finally {
+            try { compose.runOnIdle { owner.clear() } } finally { database.close() }
+        }
+    }
 
     @Test fun draftIsSeparateUntilApplyAndCancelDoesNotApply() {
         var draft by mutableStateOf(DirectoryFilter())
@@ -78,7 +156,7 @@ class DirectoryFilterUiDeviceTest {
                     onApply = { applied = draft }, onDismiss = {})
             }
         }
-        assertEquals(5, compose.onAllNodesWithTag("directory_filter_option").fetchSemanticsNodes().size)
+        assertEquals(6, compose.onAllNodesWithTag("directory_filter_option").fetchSemanticsNodes().size)
         compose.onNodeWithTag("directory_recent_days").assertDoesNotExist()
         compose.onNodeWithText(text(R.string.directory_recent_changes)).performClick()
         listOf("", "0", "2147483648").forEach { invalid ->

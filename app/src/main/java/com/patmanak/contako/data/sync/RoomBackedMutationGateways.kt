@@ -99,6 +99,18 @@ internal class RoomBackedMutationPreparationGateway(
                 is GatewayOutcome.Success -> {
                     if (fresh.value.id.value != remoteId) GatewayOutcome.Failure(GatewayFailureCategory.MALFORMED_RESPONSE)
                     else {
+                        if (currentIntent?.requiresReconciliation == true && currentIntent.remoteVersion == null &&
+                            contact.remoteVersion == null && contact.conflictState == null && !contact.isDeleted) {
+                            return database.withTransaction {
+                                val intent = database.outboxDao().get(command.accountId, command.aggregateType, command.aggregateId)
+                                if (intent != currentIntent) return@withTransaction GatewayOutcome.Failure(GatewayFailureCategory.CONFLICT)
+                                com.patmanak.contako.data.local.RoomRemoteCanonicalReconciliationStore(database)
+                                    .reconcileTargetedVerified(expectedAccount, fresh.value)
+                                val pending = database.outboxDao().get(command.accountId, command.aggregateType, command.aggregateId)
+                                GatewayOutcome.Success(if (pending == null) MutationPreparation.ResolvedWithoutUpload
+                                    else MutationPreparation.ActionRequired(MutationPreparationActionRequiredReason.REMOTE_UPDATE_CONFLICT))
+                            }
+                        }
                         val decision = com.patmanak.contako.data.local.RoomContactConflictStore(database)
                             .prepare(expectedAccount.value, contact.id, command.revision, fresh.value)
                         if (decision == MutationPreparation.UploadAllowed &&
@@ -300,6 +312,9 @@ internal class RoomBackedMutationUploadGateway(
         if (stored.contact.revision != command.revision || stored.contact.pendingMutationRevision != command.revision) {
             return GatewayOutcome.Failure(GatewayFailureCategory.CONFLICT)
         }
+        if (command.operation == RemoteMutationOperation.CREATE && stored.contact.remoteContactId != null) {
+            return GatewayOutcome.Failure(GatewayFailureCategory.RECONCILIATION_INCOMPLETE)
+        }
         val payload = database.contactPayloadDao().get(stored.contact.ownerKey)?.toDomain()
         val local = stored.toDomain().copy(preservationEnvelope = payload)
         var contact = if (command.operation == RemoteMutationOperation.DELETE) local else
@@ -331,7 +346,10 @@ internal class RoomBackedMutationUploadGateway(
             }
         }
         val mutation = when (command.operation) {
-            RemoteMutationOperation.CREATE -> ContactMutation.Create(contact)
+            RemoteMutationOperation.CREATE -> ContactMutation.Create(contact) { id ->
+                com.patmanak.contako.data.local.RoomOutboxStore(database).bindAcceptedCreate(
+                    command, contact.remoteVCardUid ?: contact.id, id.value)
+            }
             RemoteMutationOperation.UPDATE -> ContactMutation.Update(
                 RemoteContactId(requireNotNull(contact.remoteContactId)), null, contact,
             )

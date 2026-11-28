@@ -73,6 +73,7 @@ internal sealed interface AuthenticationStep {
     data object CodeRequired : AuthenticationStep
     data class PasswordRequired(val purpose: PasswordPurpose) : AuthenticationStep
     data object SecurityKeyOnlyUnsupported : AuthenticationStep
+    data object SignInRestricted : AuthenticationStep
 
     /**
      * Fail-closed UI boundary for a future maintained HV presentation contract.

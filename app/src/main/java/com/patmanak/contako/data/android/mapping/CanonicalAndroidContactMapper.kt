@@ -59,7 +59,7 @@ internal class CanonicalAndroidContactMapper(
             projectPrimary(contact, ContactValueKind.BIRTHDAY, AndroidRowKind.BIRTHDAY)?.let(::add)
             projectPrimary(contact, ContactValueKind.ANNIVERSARY, AndroidRowKind.ANNIVERSARY)?.let(::add)
         }
-        return AndroidContactSnapshot(contact.id, rows)
+        return AndroidContactSnapshot(contact.id, rows, contact.isFavorite)
     }
 
     fun fingerprint(snapshot: AndroidContactSnapshot): AndroidProjectionFingerprint {
@@ -86,6 +86,8 @@ internal class CanonicalAndroidContactMapper(
                 }
                 digest.put(row.binaryReference.orEmpty())
             }
+        // Keep historical unstarred commitments verifiable across upgrades.
+        if (snapshot.isFavorite) digest.put("RawContacts.STARRED")
         return AndroidProjectionFingerprint(
             digest.digest().joinToString("") { byte ->
                 (byte.toInt() and 0xff).toString(16).padStart(2, '0')
@@ -225,7 +227,7 @@ internal class CanonicalAndroidContactMapper(
                 }
             }
         }
-        return AndroidProjectionPlan(desired, fingerprint(desired), operations)
+        return AndroidProjectionPlan(desired, fingerprint(desired), operations, current.isFavorite)
     }
 
     fun applyControlledDelta(
@@ -247,10 +249,8 @@ internal class CanonicalAndroidContactMapper(
 
         val baselineById = baseline.rows.associateBy { it.identity.canonicalValueId }
         val observedById = observed.rows.associateBy { it.identity.canonicalValueId }
-        val singleEmailPrimaryIsImplicit =
-            baseline.rows.count { it.kind == AndroidRowKind.EMAIL } == 1 &&
-                observed.rows.count { it.kind == AndroidRowKind.EMAIL } == 1
-        var updated = canonical
+        var updated = if (baseline.isFavorite != observed.isFavorite) canonical.copy(isFavorite = observed.isFavorite)
+            else canonical
 
         baseline.rows.forEach { before ->
             val after = observedById[before.identity.canonicalValueId]
@@ -258,7 +258,7 @@ internal class CanonicalAndroidContactMapper(
                 after == null -> {
                     updated = removeProjectedRow(updated, before)
                 }
-                !before.samePayload(after, singleEmailPrimaryIsImplicit) -> {
+                !before.sameIngestedValue(after) -> {
                     updated = applyObservedRow(updated, before, after)
                 }
             }
@@ -268,7 +268,7 @@ internal class CanonicalAndroidContactMapper(
                 updated = applyObservedRow(updated, null, added)
             }
         }
-        updated = applyUnambiguousPrimarySignals(updated, observed)
+        updated = applyUnambiguousPrimarySignals(updated, baseline, observed)
         updated = normalizeDuplicateValueOrders(updated)
         val resulting = project(updated)
         return AndroidCanonicalDelta(
@@ -276,6 +276,7 @@ internal class CanonicalAndroidContactMapper(
             observedFingerprint = observedFingerprint,
             resultingCanonicalFingerprint = fingerprint(resulting),
             changedValueIds = changedCanonicalIds(canonical, updated, baseline),
+            favoriteChanged = updated.isFavorite != canonical.isFavorite,
         )
     }
 
@@ -461,56 +462,48 @@ internal class CanonicalAndroidContactMapper(
     }
 
     private fun applyName(contact: CanonicalContact, baseline: AndroidContactRow?, row: AndroidContactRow): CanonicalContact {
-        val id = row.identity.canonicalValueId
-        val existingStructured = contact.values.firstOrNull { it.id == id }
-        val components = existingStructured?.components.orEmpty() + mapOf(
-            "given" to row.components[AndroidComponent.GIVEN_NAME].orEmpty(),
-            "additional" to row.components[AndroidComponent.MIDDLE_NAME].orEmpty(),
-            "family" to row.components[AndroidComponent.FAMILY_NAME].orEmpty(),
-            "prefix" to row.components[AndroidComponent.PREFIX].orEmpty(),
-            "suffix" to row.components[AndroidComponent.SUFFIX].orEmpty(),
-        )
-        var values = contact.values.replaceOrAdd(
-            ContactValue(
-                id = id,
-                kind = ContactValueKind.STRUCTURED_NAME,
-                value = listOf("family", "given", "additional", "prefix", "suffix")
-                    .joinToString(";") { component -> components[component].orEmpty() },
-                order = existingStructured?.order ?: 0,
-                isPrimary = true,
+        // Both names share one Data row. Only components actually edited since the
+        // provider readback are native intent, including when Android split an FN.
+        fun changedParts(mapping: Map<AndroidComponent, String>) = buildMap {
+            for ((component, key) in mapping) {
+                val text = row.components[component].orEmpty()
+                if (text != baseline?.components?.get(component).orEmpty()) put(key, text)
+            }
+        }
+        val editedNameParts = changedParts(NAME_COMPONENTS)
+        // A real edit of a generated split promotes the complete structured name the user
+        // edited (e.g. keeping its surname). A phonetic-only edit never promotes the split.
+        val nameChanges = if (editedNameParts.isNotEmpty() && baseline != null &&
+            isGeneratedDisplayName(baseline, projectName(contact))
+        ) NAME_COMPONENTS.entries.associate { (component, key) -> key to row.components[component].orEmpty() }
+        else editedNameParts
+        var values = contact.values
+        if (nameChanges.isNotEmpty()) {
+            val id = row.identity.canonicalValueId
+            val existing = values.firstOrNull { it.id == id }
+                ?: ContactValue(id, ContactValueKind.STRUCTURED_NAME, "", order = 0, isPrimary = true)
+            val components = mapOf("given" to contact.firstName, "family" to contact.lastName) +
+                existing.components + nameChanges
+            values = values.replaceOrAdd(existing.copy(
+                value = NAME_COMPONENTS.values.joinToString(";") { components[it].orEmpty() },
                 components = components,
-                metadata = existingStructured?.metadata.orEmpty(),
-                preservationKey = existingStructured?.preservationKey,
-            ),
-        )
-        val baselinePhoneticId = row.linkedCanonicalValueIds[AndroidLinkedValueRole.PHONETIC_NAME]
-            ?: reservedId(contact, "phonetic-name")
-        val existingPhonetic = contact.values.firstOrNull { it.id == baselinePhoneticId }
-        val phoneticComponents = existingPhonetic?.components.orEmpty() + mapOf(
-            "given" to row.components[AndroidComponent.PHONETIC_GIVEN_NAME].orEmpty(),
-            "additional" to row.components[AndroidComponent.PHONETIC_MIDDLE_NAME].orEmpty(),
-            "family" to row.components[AndroidComponent.PHONETIC_FAMILY_NAME].orEmpty(),
-        )
-        val phoneticId = baselinePhoneticId
-        values = if (phoneticComponents.values.any(String::isNotBlank)) {
-            values.replaceOrAdd(
-                ContactValue(
-                    id = phoneticId,
-                    kind = ContactValueKind.PHONETIC_NAME,
-                    value = phoneticComponents["given"].orEmpty(),
-                    order = existingPhonetic?.order ?: 0,
-                    isPrimary = true,
-                    components = phoneticComponents,
-                    metadata = existingPhonetic?.metadata.orEmpty(),
-                    preservationKey = existingPhonetic?.preservationKey,
-                ),
-            )
-        } else {
-            values.filterNot { it.id == phoneticId }
+            ))
+        }
+        val phoneticChanges = changedParts(PHONETIC_COMPONENTS)
+        if (phoneticChanges.isNotEmpty()) {
+            val id = row.linkedCanonicalValueIds[AndroidLinkedValueRole.PHONETIC_NAME]
+                ?: reservedId(contact, "phonetic-name")
+            val existing = values.firstOrNull { it.id == id }
+                ?: ContactValue(id, ContactValueKind.PHONETIC_NAME, "", order = 0, isPrimary = true)
+            val components = mapOf("given" to existing.value, "additional" to "", "family" to "") +
+                existing.components + phoneticChanges
+            values = if (components.values.any(String::isNotBlank)) {
+                values.replaceOrAdd(existing.copy(value = components["given"].orEmpty(), components = components))
+            } else values.filterNot { it.id == id }
         }
         return contact.copy(
-            firstName = row.components[AndroidComponent.GIVEN_NAME].orEmpty(),
-            lastName = row.components[AndroidComponent.FAMILY_NAME].orEmpty(),
+            firstName = nameChanges["given"] ?: contact.firstName,
+            lastName = nameChanges["family"] ?: contact.lastName,
             displayName = observedDisplayName(contact, baseline, row),
             values = values,
         )
@@ -522,7 +515,10 @@ internal class CanonicalAndroidContactMapper(
         observed: AndroidContactRow,
     ): String {
         val display = observed.components[AndroidComponent.DISPLAY_NAME] ?: observed.value
-        if (baseline == null || contact.displayName.isBlank()) return display
+        if (baseline == null) return display
+        val baselineDisplay = baseline.components[AndroidComponent.DISPLAY_NAME] ?: baseline.value
+        if (display == baselineDisplay) return contact.displayName
+        if (contact.displayName.isBlank()) return display
         val parts = listOf(AndroidComponent.PREFIX, AndroidComponent.GIVEN_NAME, AndroidComponent.MIDDLE_NAME,
             AndroidComponent.FAMILY_NAME, AndroidComponent.SUFFIX)
         fun joinedName(row: AndroidContactRow) = parts.map { row.components[it].orEmpty().trim() }
@@ -530,7 +526,6 @@ internal class CanonicalAndroidContactMapper(
         // Google Contacts recomputes DISPLAY_NAME when a structured part is edited.
         // Preserve a distinct canonical alias only for this exact derived replacement;
         // a display-only edit or a new non-derived display name remains authoritative.
-        val baselineDisplay = baseline.components[AndroidComponent.DISPLAY_NAME] ?: baseline.value
         val derivedReplacement = baselineDisplay == contact.displayName &&
             contact.displayName != joinedName(baseline) &&
             parts.any { baseline.components[it].orEmpty() != observed.components[it].orEmpty() } &&
@@ -690,21 +685,17 @@ internal class CanonicalAndroidContactMapper(
 
     private fun applyUnambiguousPrimarySignals(
         contact: CanonicalContact,
+        baseline: AndroidContactSnapshot,
         observed: AndroidContactSnapshot,
     ): CanonicalContact {
         val mutable = contact.values.toMutableList()
+        val previousRows = baseline.rows.groupBy { it.kind }
         observed.rows.groupBy { it.kind }.forEach { (rowKind, rows) ->
             val canonicalKind = runCatching { rowKind.canonicalKind() }.getOrNull() ?: return@forEach
             if (canonicalKind !in REPEATABLE_PRIMARY_KINDS) return@forEach
-            val superPrimary = rows.filter(AndroidContactRow::isSuperPrimary)
-            val primary = rows.filter(AndroidContactRow::isPrimary)
-            val selected = when {
-                superPrimary.size == 1 -> superPrimary.single()
-                superPrimary.isEmpty() && primary.size == 1 -> primary.single()
-                else -> null
-            } ?: return@forEach
+            val selectedId = selectedAndroidValueId(rows) ?: return@forEach
+            if (selectedId == selectedAndroidValueId(previousRows[rowKind].orEmpty())) return@forEach
             val family = mutable.filter { it.kind == canonicalKind }
-            val selectedId = selected.identity.canonicalValueId
             if (family.none { it.id == selectedId }) return@forEach
             if (canonicalKind == ContactValueKind.EMAIL &&
                 family.single { it.id == selectedId }.value.isBlank()
@@ -746,6 +737,13 @@ internal class CanonicalAndroidContactMapper(
             }
         }
         return contact.copy(values = mutable)
+    }
+
+    private fun selectedAndroidValueId(rows: List<AndroidContactRow>): String? {
+        val superPrimary = rows.filter(AndroidContactRow::isSuperPrimary)
+        val selected = if (superPrimary.isEmpty()) rows.singleOrNull(AndroidContactRow::isPrimary)
+            else superPrimary.singleOrNull()
+        return selected?.identity?.canonicalValueId
     }
 
     private fun AndroidRowKind.canonicalKind(): ContactValueKind = when (this) {
@@ -903,6 +901,17 @@ internal class CanonicalAndroidContactMapper(
     ): Boolean = normalizedProviderPayload(singleEmailPrimaryIsImplicit) ==
         other.normalizedProviderPayload(singleEmailPrimaryIsImplicit)
 
+    private fun AndroidContactRow.sameIngestedValue(observed: AndroidContactRow): Boolean {
+        // Preference changes are applied to the family separately. They must not replay
+        // an old phone number, email or address when Room has a newer value for that row.
+        val before = when (kind) {
+            AndroidRowKind.EMAIL, AndroidRowKind.PHONE, AndroidRowKind.POSTAL_ADDRESS ->
+                copy(isPrimary = observed.isPrimary, isSuperPrimary = observed.isSuperPrimary)
+            else -> this
+        }
+        return before.samePayload(observed)
+    }
+
     /** ContactsProvider chooses one primary row across the shared Event MIME family. */
     private fun AndroidContactRow.normalizedProviderPayload(
         singleEmailPrimaryIsImplicit: Boolean = false,
@@ -923,15 +932,20 @@ internal class CanonicalAndroidContactMapper(
     fun normalizeGeneratedName(observed: AndroidContactSnapshot, desired: AndroidContactSnapshot): AndroidContactSnapshot {
         val expected = desired.rows.singleOrNull { it.kind == AndroidRowKind.STRUCTURED_NAME } ?: return observed
         val actual = observed.rows.singleOrNull { it.kind == AndroidRowKind.STRUCTURED_NAME } ?: return observed
-        val parts = listOf(AndroidComponent.PREFIX, AndroidComponent.GIVEN_NAME, AndroidComponent.MIDDLE_NAME,
-            AndroidComponent.FAMILY_NAME, AndroidComponent.SUFFIX)
-        if (observed.canonicalContactId != desired.canonicalContactId ||
-            actual.identity.canonicalValueId != expected.identity.canonicalValueId ||
+        if (observed.canonicalContactId != desired.canonicalContactId || !isGeneratedDisplayName(actual, expected)) return observed
+        return observed.copy(rows = observed.rows.map { row ->
+            if (row === actual) row.copy(components = row.components + NAME_COMPONENTS.keys.associateWith { expected.components[it].orEmpty() })
+            else row
+        })
+    }
+
+    private fun isGeneratedDisplayName(actual: AndroidContactRow, expected: AndroidContactRow): Boolean {
+        if (actual.identity.canonicalValueId != expected.identity.canonicalValueId ||
             expected.value.isBlank() || actual.value != expected.value ||
             actual.components[AndroidComponent.DISPLAY_NAME] != expected.components[AndroidComponent.DISPLAY_NAME] ||
-            parts.any { !expected.components[it].isNullOrEmpty() }
-        ) return observed
-        val reconstructed = parts.map { actual.components[it].orEmpty().trim() }
+            NAME_COMPONENTS.keys.any { !expected.components[it].isNullOrEmpty() }
+        ) return false
+        val reconstructed = NAME_COMPONENTS.keys.map { actual.components[it].orEmpty().trim() }
             .filter(String::isNotEmpty).joinToString(" ")
         // ContactsProvider splits on spaces, dots and commas, and can move the surname
         // before the given name. Compare the complete token multiset, not that formatting.
@@ -940,11 +954,7 @@ internal class CanonicalAndroidContactMapper(
         fun tokens(value: String) = value.split(Regex("[\\s.,]+"))
             .filter(String::isNotEmpty).groupingBy { it }.eachCount()
         val expectedTokens = tokens(expected.value)
-        if (expectedTokens.isEmpty() || tokens(reconstructed) != expectedTokens) return observed
-        return observed.copy(rows = observed.rows.map { row ->
-            if (row === actual) row.copy(components = row.components + parts.associateWith { expected.components[it].orEmpty() })
-            else row
-        })
+        return expectedTokens.isNotEmpty() && tokens(reconstructed) == expectedTokens
     }
 
     /**
@@ -981,6 +991,17 @@ internal class CanonicalAndroidContactMapper(
     }
 
     private companion object {
+        // vCard N order when serializing its structured value.
+        val NAME_COMPONENTS = mapOf(
+            AndroidComponent.FAMILY_NAME to "family", AndroidComponent.GIVEN_NAME to "given",
+            AndroidComponent.MIDDLE_NAME to "additional", AndroidComponent.PREFIX to "prefix",
+            AndroidComponent.SUFFIX to "suffix",
+        )
+        val PHONETIC_COMPONENTS = mapOf(
+            AndroidComponent.PHONETIC_GIVEN_NAME to "given",
+            AndroidComponent.PHONETIC_MIDDLE_NAME to "additional",
+            AndroidComponent.PHONETIC_FAMILY_NAME to "family",
+        )
         /** vCard basic format, which the provider row codec does not accept. */
         val BASIC_FULL_DATE = Regex("[0-9]{8}")
         val BASIC_YEARLESS_DATE = Regex("--[0-9]{4}")

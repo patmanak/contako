@@ -1,7 +1,11 @@
 package com.patmanak.contako.data.local
 
 import androidx.room.withTransaction
+import com.patmanak.contako.data.gateway.AccountScope
 import com.patmanak.contako.data.gateway.GatewayFailureCategory
+import com.patmanak.contako.data.gateway.GatewayOutcome
+import com.patmanak.contako.data.gateway.RemoteContactId
+import com.patmanak.contako.data.gateway.RemoteContactPresence
 import com.patmanak.contako.data.sync.DurableMutationCommand
 import com.patmanak.contako.data.sync.MutationExecutionStore
 import com.patmanak.contako.data.sync.MutationRemainingWork
@@ -30,33 +34,46 @@ internal class RoomMutationExecutionStore(
 
     override suspend fun recoverInterrupted(accountId: String, nowEpochMillis: Long): Int {
         var recovered = RoomMutationRetryRequestStore(database).consume(
-            com.patmanak.contako.data.gateway.AccountScope(accountId), nowEpochMillis)
+            AccountScope(accountId), nowEpochMillis)
         recovered += store.recoverInterrupted(accountId, nowEpochMillis)
         recovered += recoverSessionAndCapabilityBlocks(accountId, nowEpochMillis)
-        val reader = existence ?: return recovered
-        // Older blocked deletes remain durable but are not eligible for a normal retry.
-        // Reopen only a matching delete whose remote absence has just been confirmed.
+        return recovered
+    }
+
+    override suspend fun reconcileBlockedDeletes(accountId: String, nowEpochMillis: Long, mayRead: suspend () -> Boolean): Int {
+        val reader = existence ?: return 0
+        var reconciled = 0
         for (intent in database.outboxDao().getAll(accountId).filter {
             it.aggregateType == AggregateType.CONTACT.name && it.operation == MutationOperation.DELETE.name &&
                 it.state == DurableMutationState.ACTION_REQUIRED.name && it.remoteIdentity != null
         }) {
+            if (!mayRead()) break
             val remoteId = requireNotNull(intent.remoteIdentity)
-            val proof = reader.check(com.patmanak.contako.data.gateway.AccountScope(accountId),
-                com.patmanak.contako.data.gateway.RemoteContactId(remoteId))
-            if (proof !is com.patmanak.contako.data.gateway.GatewayOutcome.Success ||
-                proof.value != com.patmanak.contako.data.gateway.RemoteContactPresence.CONFIRMED_ABSENT) continue
-            recovered += database.withTransaction {
+            val proof = reader.check(AccountScope(accountId), RemoteContactId(remoteId))
+            when (proof) {
+                is GatewayOutcome.Failure -> if (proof.category in STOP_DELETE_CHECKS) break else continue
+                is GatewayOutcome.Success -> if (proof.value != RemoteContactPresence.CONFIRMED_ABSENT) continue
+            }
+            reconciled += database.withTransaction {
+                if (!mayRead()) return@withTransaction 0
                 val current = database.outboxDao().get(accountId, intent.aggregateType, intent.aggregateId)
                 val local = database.contactDao().get(accountId, intent.aggregateId)?.contact
                 if (current != intent || local == null || !local.isDeleted ||
                     local.revision != intent.revision || local.pendingMutationRevision != intent.revision ||
-                    local.remoteContactId != remoteId) return@withTransaction 0
-                database.outboxDao().upsert(current.copy(state = DurableMutationState.PENDING.name,
-                    blockedReason = null, errorCategory = null, nextAttemptAtEpochMillis = nowEpochMillis))
+                    local.remoteContactId != remoteId || local.remoteVersion != intent.remoteVersion ||
+                    local.conflictState != null ||
+                    database.contactConflictDao().get(accountId, intent.aggregateId) != null) return@withTransaction 0
+                // Consume the fresh absence proof under the normal claim and acknowledgement
+                // guards. No later drain should fetch the same card to rediscover its absence.
+                val pending = current.copy(state = DurableMutationState.PENDING.name, blockedReason = null,
+                    errorCategory = null, nextAttemptAtEpochMillis = nowEpochMillis)
+                database.outboxDao().upsert(pending)
+                check(store.claim(pending, nowEpochMillis))
+                check(acknowledgeAndFinish(pending.toCommand(), RemoteMutationAcknowledgement(remoteId, local.remoteVersion)))
                 1
             }
         }
-        return recovered
+        return reconciled
     }
 
     /**
@@ -133,7 +150,7 @@ internal class RoomMutationExecutionStore(
         category: GatewayFailureCategory,
         decision: RetryDecision,
     ): Boolean = database.withTransaction {
-        val current = entity(command) ?: return@withTransaction false
+        val current = entity(command) ?: return@withTransaction retainAcceptedCreateBackoff(command, category, decision)
         if (!store.applyRetryDecision(current, category, decision)) return@withTransaction false
         if ((decision == RetryDecision.ActionRequired || decision is RetryDecision.Exhausted) &&
             command.aggregateType == AggregateType.CONTACT.name) {
@@ -289,6 +306,29 @@ internal class RoomMutationExecutionStore(
         database.outboxDao().get(command.accountId, command.aggregateType, command.aggregateId)
             ?.takeIf { it.revision == command.revision }
 
+    /** The server's Retry-After still covers this identity if the draft changed during the readback. */
+    private suspend fun retainAcceptedCreateBackoff(
+        command: DurableMutationCommand,
+        category: GatewayFailureCategory,
+        decision: RetryDecision,
+    ): Boolean {
+        if (category != GatewayFailureCategory.RATE_LIMITED || command.aggregateType != AggregateType.CONTACT.name ||
+            command.operation != com.patmanak.contako.data.sync.RemoteMutationOperation.CREATE) return false
+        val deadline = when (decision) {
+            is RetryDecision.RetryAt -> decision.nextEligibleEpochMillis
+            is RetryDecision.Exhausted -> decision.nextEligibleEpochMillis
+            else -> return false
+        }
+        val pending = database.outboxDao().get(command.accountId, command.aggregateType, command.aggregateId) ?: return false
+        val contact = database.contactDao().getEntity(command.accountId, command.aggregateId) ?: return false
+        if (pending.revision <= command.revision || contact.revision != pending.revision ||
+            contact.pendingMutationRevision != pending.revision || pending.state != DurableMutationState.PENDING.name ||
+            !pending.requiresReconciliation || pending.remoteIdentity == null || pending.remoteIdentity != contact.remoteContactId ||
+            pending.remoteVersion != null || contact.remoteVersion != null) return false
+        database.outboxDao().upsert(pending.copy(nextAttemptAtEpochMillis = maxOf(pending.nextAttemptAtEpochMillis, deadline)))
+        return true
+    }
+
     /** The response covers the submitted revision, never the newer local values. */
     private suspend fun retainSupersededContactAcknowledgement(
         command: DurableMutationCommand,
@@ -302,13 +342,16 @@ internal class RoomMutationExecutionStore(
         val current = database.contactDao().getEntity(command.accountId, command.aggregateId) ?: return false
         val pending = database.outboxDao().get(command.accountId, command.aggregateType, command.aggregateId) ?: return false
         if (current.revision <= command.revision || current.pendingMutationRevision != current.revision ||
-            pending.revision != current.revision || current.conflictState != null || pending.blockedReason != null ||
+            pending.revision != current.revision || current.conflictState != null ||
             pending.state != DurableMutationState.PENDING.name) return false
         if (command.operation == com.patmanak.contako.data.sync.RemoteMutationOperation.UPDATE) {
-            if (command.expectedRemoteIdentity != identity || current.remoteContactId != identity ||
+            if (pending.blockedReason != null || command.expectedRemoteIdentity != identity || current.remoteContactId != identity ||
                 pending.remoteIdentity != identity || current.remoteVersion != command.expectedRemoteVersion ||
                 pending.remoteVersion != command.expectedRemoteVersion) return false
-        } else if (current.remoteContactId != null || pending.remoteIdentity != null || !pending.requiresReconciliation) return false
+        } else if (!pending.requiresReconciliation || current.remoteVersion != null || pending.remoteVersion != null ||
+            current.remoteContactId != pending.remoteIdentity ||
+            (pending.blockedReason != null && pending.remoteIdentity != identity) ||
+            (current.remoteContactId != null && current.remoteContactId != identity)) return false
         if (database.contactDao().getEntitiesByRemoteContactId(command.accountId, identity).any { it.id != current.id }) return false
         val ledger = database.androidProjectionLedgerDao().get(command.accountId, command.aggregateId)
         if (ledger != null && ledger.sourceIdentity != identity && (ledger.sourceIdentity != null ||
@@ -352,6 +395,13 @@ private fun OutboxMutationEntity.isBoundAmbiguousCreateConflict(): Boolean =
         operation in setOf(MutationOperation.UPSERT.name, MutationOperation.DELETE.name)
 
 private class ChangedRecoveryGeneration : RuntimeException(null, null, false, false)
+
+private val STOP_DELETE_CHECKS = setOf(
+    GatewayFailureCategory.RATE_LIMITED, GatewayFailureCategory.CANCELLED, GatewayFailureCategory.NETWORK_UNAVAILABLE,
+    GatewayFailureCategory.AUTHENTICATION_REQUIRED, GatewayFailureCategory.SIGN_IN_RESTRICTED,
+    GatewayFailureCategory.CLIENT_IDENTITY_REJECTED, GatewayFailureCategory.HUMAN_VERIFICATION_REQUIRED,
+    GatewayFailureCategory.LOCAL_REQUEST_BUDGET_EXHAUSTED,
+)
 
 private fun OutboxMutationEntity.toCommand() = DurableMutationCommand(
     accountId = accountId,

@@ -1,15 +1,12 @@
 # Source-built Proton Android cryptography
 
-Contako rebuilds Proton's unchanged GopenPGP v2.10.0-proton, go-crypto
-v1.4.1-proton and go-srp v0.0.7 with **Go 1.27.1**.
-The upstream android-golib 2.10.0-2 AAR embeds the unsupported Go 1.23.12 runtime.
-The replacement is a Contako build, **not a Proton-published release**.
-No cryptographic protocol or Proton source is patched.
+Contako builds the tagged Proton sources GopenPGP v2.11.1-proton,
+go-crypto v1.5.2-proton and go-srp v0.0.7 with **Go 1.27.4**. The Go
+module lock selects CIRCL v1.6.3. The official android-golib 2.10.0-2 AAR
+embeds Go 1.23.12 and supplies the public Java API reference for this build.
 
 `go.mod` and `go.sum` lock source inputs, including the maintained Go mobile
-generator and its tooling dependencies. The cryptographic dependency versions
-remain pinned; the generator selects golang.org/x/sys v0.48.0. These are
-build/runtime inputs, not new product features.
+generator and its tooling dependencies. The generator selects golang.org/x/sys v0.48.0.
 The linked module/version/checksum inventory is embedded in the generated AAR.
 The unused key-transparency JNI package is omitted: neither Contako nor the
 selected Core source/API references it. This removes its unused certificate,
@@ -18,7 +15,7 @@ Future Core upgrades MUST recheck that boundary.
 
 ## Build before running Gradle
 
-Install the exact Go 1.27.1 toolchain from [Go](https://go.dev/dl/), Android SDK
+Install the exact Go 1.27.4 toolchain from [Go](https://go.dev/dl/), Android SDK
 with a platform at least API 31, Android NDK r27c (27.2.12479018), JDK 21,
 Python 3 and Bash on Linux. Set the following environment variables to their
 absolute installation directories. The release reference is Linux; Windows
@@ -45,12 +42,12 @@ assembled APK with `zipalign -c -P 16 4` and run the cryptographic journey on a
 physical 16 KB device before claiming runtime qualification for that page size.
 
 Outputs are in ignored `app/native/build/maven/`. Gradle uses this repository
-exclusively for `com.patmanak.contako.crypto:android-golib:2.10.0-2-go1.27.1-16k-linux2`
+exclusively for `com.patmanak.contako.crypto:android-golib:2.11.1-go1.27.4-16k-linux2`
 and substitutes Core's transitive upstream golib request. It MUST NOT fall back
 to the upstream binary. The Gradle pre-build guard checks the generated AAR/POM
 against the reviewed verification metadata because local Maven files are otherwise trusted;
 a mismatch MUST be investigated, not accepted by regenerating checksums blindly.
-The approved reference uses Linux x64/Go 1.27.1/JDK 21/NDK r27c. Two builds
+The approved reference uses Linux x64/Go 1.27.4/JDK 21/NDK r27c. Two builds
 MUST use distinct source, cache and NDK installation directories before approving
 a new artifact. Go's cache build ID can depend on the external compiler location
 even with `-trimpath`. The builders omit that ID and request a content-derived
@@ -73,7 +70,7 @@ bash native/golib/build.sh --go-home "$GOROOT" --android-sdk "$ANDROID_HOME" --a
 ```
 
 Alternatively, build in a separate Linux checkout and copy only its generated
-`app/native/build/maven/com/patmanak/contako/crypto/android-golib/2.10.0-2-go1.27.1-16k-linux2/`
+`app/native/build/maven/com/patmanak/contako/crypto/android-golib/2.11.1-go1.27.4-16k-linux2/`
 directory, including AAR and POM, into the matching path in the Windows checkout.
 Windows Gradle retains the exact AAR/POM and canonical source-descriptor guards;
 a stale or different result MUST fail. This supports Windows application

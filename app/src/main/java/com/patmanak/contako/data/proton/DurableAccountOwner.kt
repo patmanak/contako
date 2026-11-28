@@ -18,16 +18,24 @@ internal interface AccountOwnerStorage {
 }
 
 /** Stored outside Android backup, independently of revocable Core account/session records. */
-internal class FileAccountOwnerStorage(private val file: File) : AccountOwnerStorage {
+internal class FileAccountOwnerStorage(
+    private val file: File,
+    private val onScopeChanged: suspend (String?, Boolean) -> Unit = { _, _ -> },
+) : AccountOwnerStorage {
+    private var observedOwner: String? = null
+
     override suspend fun read(): String? = withContext(Dispatchers.IO) {
-        if (!file.exists()) null else {
+        val record = if (!file.exists()) null else {
             require(file.length() in 1..MAX_OWNER_BYTES)
-            file.readText(Charsets.UTF_8).also(::decodeOwner)
+            file.readText(Charsets.UTF_8)
         }
+        observe(record)
+        record
     }
 
     override suspend fun write(record: String) = withContext(Dispatchers.IO) {
         decodeOwner(record)
+        val fresh = !file.exists()
         val bytes = record.toByteArray(Charsets.UTF_8)
         require(bytes.size.toLong() in 1..MAX_OWNER_BYTES)
         check(file.parentFile!!.isDirectory || file.parentFile!!.mkdirs())
@@ -35,13 +43,21 @@ internal class FileAccountOwnerStorage(private val file: File) : AccountOwnerSto
         FileOutputStream(temporary).use { it.write(bytes); it.fd.sync() }
         // No non-atomic fallback: failure MUST quarantine rather than forget ownership.
         Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        Unit
+        observe(record, fresh)
     }
 
     override suspend fun clear() = withContext(Dispatchers.IO) {
         Files.deleteIfExists(file.toPath())
         Files.deleteIfExists(File(file.parentFile, "${file.name}.pending").toPath())
-        Unit
+        observe(null)
+    }
+
+    private suspend fun observe(record: String?, fresh: Boolean = false) {
+        val owner = record?.let(::decodeOwner)?.userId
+        if (fresh || owner != observedOwner) {
+            onScopeChanged(owner, fresh)
+            observedOwner = owner
+        }
     }
 
     private companion object { const val MAX_OWNER_BYTES = 4096L }

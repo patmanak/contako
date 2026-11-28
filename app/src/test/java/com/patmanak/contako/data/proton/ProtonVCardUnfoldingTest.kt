@@ -8,6 +8,18 @@ import java.lang.management.ManagementFactory
 
 class ProtonVCardUnfoldingTest {
     @Test
+    fun hydratedEnvelopeChecksPhysicalAndLogicalBudgetsBeforeCanonicalParsing() {
+        val card = "BEGIN:VCARD\r\nVERSION:4.0\rNOTE:Example\n continuation\r\n\nEND:VCARD\r\n"
+        assertEquals(card, validateSingleCompleteHydratedVCard(card, maxPhysicalLines = 6, maxLogicalLines = 4))
+        assertTrue(runCatching { validateSingleCompleteHydratedVCard(card, maxPhysicalLines = 5) }
+            .exceptionOrNull() is ProtonPlaintextVCardBoundsFailure)
+        assertTrue(runCatching { validateSingleCompleteHydratedVCard(card, maxLogicalLines = 3) }
+            .exceptionOrNull() is ProtonPlaintextVCardBoundsFailure)
+        assertTrue(runCatching { validateSingleCompleteHydratedVCard(card + "FN:outside") }
+            .exceptionOrNull() is ProtonPlaintextVCardStructureFailure)
+    }
+
+    @Test
     fun highlyFoldedImageSizedPropertiesHaveLinearMeasuredWork() {
         // LOGO values have the same unfolding cost as PHOTO, without any provider/image decoding.
         // The deterministic work oracle detects quadratic copying without machine-speed limits.

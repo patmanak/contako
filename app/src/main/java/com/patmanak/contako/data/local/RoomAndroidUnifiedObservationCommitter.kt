@@ -50,6 +50,9 @@ internal sealed interface RoomAndroidUnifiedObservationResult {
         val membership: RoomAndroidGroupMembershipObservationResult.AlreadyCommitted,
     ) : RoomAndroidUnifiedObservationResult
 
+    /** The same provider version is still dirty after a committed, independently reread observation. */
+    data object AwaitingProviderAcknowledgement : RoomAndroidUnifiedObservationResult
+
     data object ReplanRequired : RoomAndroidUnifiedObservationResult
     data object RepairRequired : RoomAndroidUnifiedObservationResult
 }
@@ -90,6 +93,7 @@ internal data class RoomAndroidCreatedRawContactAuthorization(
     val sourceIdentity: String?,
     val deleted: Boolean,
     val dirty: Boolean,
+    val isFavorite: Boolean = false,
 ) {
     init {
         require(accountId.isNotBlank())
@@ -201,15 +205,8 @@ internal class RoomAndroidUnifiedObservationCommitter(
                             existing.canonicalContactId,
                         )
                         val account = database.androidProjectionLedgerDao().getAccount(authorization.accountId)
-                        val expectedReplayProof = digest(listOf(
-                            authorization.accountId,
-                            existing.canonicalContactId,
-                            authorization.providerEpoch,
-                            authorization.rawContactLocator,
-                            authorization.rawContactVersion,
-                            authorization.dirty,
-                            frozenMembershipObservation.stableDataRows.map(::createdRowProof),
-                        ))
+                        val expectedReplayProof = createdProof(authorization, existing.canonicalContactId,
+                            frozenMembershipObservation.stableDataRows)
                         if (receipt.providerEpoch == authorization.providerEpoch &&
                             receipt.rawContactVersion == authorization.rawContactVersion &&
                             receipt.rawContactLocator == authorization.rawContactLocator &&
@@ -229,6 +226,8 @@ internal class RoomAndroidUnifiedObservationCommitter(
                         locator,
                     ) {
                         val observedContact = decode()
+                        if (observedContact.isFavorite != authorization.isFavorite)
+                            abortCreated(RoomAndroidCreatedUnifiedObservationResult.ReplanRequired)
                         val decoded = mapper.adoptAndroidCreatedContact(
                             authorization.accountId,
                             canonicalContactId,
@@ -348,12 +347,7 @@ internal class RoomAndroidUnifiedObservationCommitter(
                             else -> RoomAndroidCreatedUnifiedObservationResult.ReplanRequired
                         })
                     }
-                    val commandProof = digest(listOf(
-                        authorization.accountId, canonicalContactId, authorization.providerEpoch,
-                        authorization.rawContactLocator, authorization.rawContactVersion,
-                        authorization.dirty,
-                        frozenMembershipObservation.stableDataRows.map(::createdRowProof),
-                    ))
+                    val commandProof = createdProof(authorization, canonicalContactId, frozenMembershipObservation.stableDataRows)
                     dao.upsertUnifiedObservationCommitReceipt(
                         AndroidUnifiedObservationCommitReceiptEntity(
                             authorization.accountId,
@@ -505,6 +499,9 @@ internal class RoomAndroidUnifiedObservationCommitter(
                     if (existingReceipt?.commandFingerprint == commandFingerprint &&
                         existingReceipt.postStateFingerprint == postStateFingerprint(command)
                     ) {
+                        if (isCurrentReceiptReplay(command, existingReceipt)) {
+                            return@withTransaction RoomAndroidUnifiedObservationResult.AwaitingProviderAcknowledgement
+                        }
                         notifyReplan(RoomAndroidUnifiedCommitReplanReason.REPLAY_RECEIPT)
                         return@withTransaction RoomAndroidUnifiedObservationResult.ReplanRequired
                     }
@@ -597,6 +594,32 @@ internal class RoomAndroidUnifiedObservationCommitter(
             RoomExpectedContactGroupState(stored.group.id, stored.group.revision, stored.group.isDeleted)
         }.sortedBy(RoomExpectedContactGroupState::groupId)
 
+    private suspend fun isCurrentReceiptReplay(
+        command: RoomAndroidUnifiedObservationCommand,
+        receipt: AndroidUnifiedObservationCommitReceiptEntity,
+    ): Boolean {
+        val membership = command.membership
+        val accountId = membership.account.value
+        val contactId = membership.canonicalContactId
+        if (command.contactDelta.hasChanges || receipt.providerEpoch != command.locator.providerEpoch ||
+            receipt.rawContactLocator != command.locator.localRowHandle || receipt.rawContactVersion != command.rawContactVersion ||
+            receipt.committedContactLedgerRevision != command.contactLedger.revision ||
+            receipt.committedMembershipLedgerRevision != membership.expectedMembershipLedgerRevision
+        ) return false
+        val dao = database.androidProjectionLedgerDao()
+        val account = dao.getAccount(accountId) ?: return false
+        if (account.revision != membership.expectedAccountRevision || account.providerEpoch != receipt.providerEpoch ||
+            dao.getByRawContactLocator(accountId, receipt.providerEpoch, receipt.rawContactLocator)?.toSnapshot() != command.contactLedger ||
+            canonicalGroupStates(accountId) != membership.expectedCanonicalGroupStates.sortedBy(RoomExpectedContactGroupState::groupId)
+        ) return false
+        // Legacy receipts summarize snapshots using contentHashCode. Compare the persisted
+        // bytes as well before granting an acknowledgement without another Room commit.
+        val baseline = dao.getBaseline(accountId, contactId) ?: return false
+        val groupBaseline = database.androidGroupProjectionDao().getMembershipBaseline(accountId, contactId) ?: return false
+        return baseline.encodedSnapshot.contentEquals(AndroidContactSnapshotBinaryCodec.encode(command.contactSnapshot)) &&
+            groupBaseline.encodedSnapshot.contentEquals(AndroidGroupMembershipSnapshotBinaryCodec.encode(membership.observedSnapshot))
+    }
+
     private suspend fun postStateFingerprint(command: RoomAndroidUnifiedObservationCommand): String {
         val accountId = command.membership.account.value
         val contactId = command.contactLedger.canonicalContactId
@@ -626,7 +649,7 @@ internal class RoomAndroidUnifiedObservationCommitter(
         command.membership.preferredEmailTransition?.previousEmailValueId,
         command.membership.preferredEmailTransition?.nextEmailValueId,
         command.membership.preferredEmailTransition?.previousCanonicalRevision,
-    ))
+    ) + if (command.membership.retainProjectedEmail) listOf("retain-projected-email") else emptyList())
 
     private fun digest(values: List<Any?>): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -637,6 +660,18 @@ internal class RoomAndroidUnifiedObservationCommitter(
         }
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
+
+    private fun createdProof(authorization: RoomAndroidCreatedRawContactAuthorization, contactId: String,
+        rows: List<AndroidOwnedDataRow>): String = digest(buildList {
+        add(authorization.accountId)
+        add(contactId)
+        add(authorization.providerEpoch)
+        add(authorization.rawContactLocator)
+        add(authorization.rawContactVersion)
+        add(authorization.dirty)
+        add(rows.map(::createdRowProof))
+        if (authorization.isFavorite) add("RawContacts.STARRED")
+    })
 
     /** Provider version and exact photo content both protect a lost-ack creation replay. */
     private fun createdRowProof(row: AndroidOwnedDataRow): List<Any?> {

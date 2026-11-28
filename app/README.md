@@ -12,7 +12,7 @@ The base version and Android versionCode live in `build.gradle.kts`; About and
 diagnostic displays derive from generated BuildConfig values.
 
 The wrapper, version catalog and dependency-verification metadata are authoritative.
-Current descriptors use Gradle 9.4.1, AGP 9.2.1, Kotlin 2.2.10, compile/target SDK 36
+Current descriptors use Gradle 9.4.1, AGP 9.2.1, Kotlin 2.2.21, KSP 2.3.14, compile/target SDK 36
 and min SDK 31. Java/Kotlin bytecode targets 17. The existing qualification used
 Android Studio JBR 21.0.10; the bytecode target is not the host runtime version.
 
@@ -37,7 +37,7 @@ update needs the existing signing identity and authorization to update that inst
 
 Before the first Gradle build, generate the checksum-locked native dependency
 using [the Proton source-rebuild instructions](native/golib/README.md).
-This requires Go 1.27.1 and NDK r27c in addition to the Android/JDK toolchain.
+This requires Go 1.27.4 and NDK r27c in addition to the Android/JDK toolchain.
 Release native artifacts are rebuilt on Linux (including WSL), with the same
 strict verification for subsequent Gradle builds on any host.
 Gradle MUST fail if this local artifact is absent or its checksum differs.
@@ -70,7 +70,7 @@ contains `release`. Record installed artifact identity and tested scope in the i
 [result template](../docs/testing/RESULT_TEMPLATE.md).
 
 Proton Core is pinned to 36.8.0. A separate strict constraint selects the
-Contako source rebuild of android-golib with Go 1.27.1; Core's transitive
+Contako source rebuild of android-golib with Go 1.27.4; Core's transitive
 upstream binary request is substituted with that same local artifact.
 The current rebuild validates 16 KiB ELF LOAD alignment and compatible RELRO on
 all four ABIs. APK ZIP alignment is a separate packaging check; actual 16 KiB

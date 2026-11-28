@@ -10,7 +10,10 @@ import java.nio.file.Files
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import me.proton.core.account.domain.entity.Account
 import me.proton.core.account.domain.entity.AccountState
 import me.proton.core.account.domain.entity.SessionState
@@ -20,7 +23,12 @@ import me.proton.core.auth.domain.entity.SecondFactorMethod
 import me.proton.core.auth.domain.entity.Fido2Info
 import me.proton.core.auth.domain.entity.ScopeInfo
 import me.proton.core.auth.domain.entity.SessionInfo
+import me.proton.core.auth.domain.repository.AuthRepository
 import me.proton.core.domain.entity.UserId
+import me.proton.core.network.domain.ApiBackend
+import me.proton.core.network.domain.ApiManager
+import me.proton.core.network.domain.ApiResult
+import me.proton.core.network.domain.handlers.TokenErrorHandler
 import me.proton.core.network.domain.session.Session
 import me.proton.core.network.domain.session.SessionId
 import me.proton.core.user.domain.UserManager
@@ -170,18 +178,46 @@ class ProtonAccountOwnerIsolationTest {
         }
     }
 
-    @Test fun revocationAndRestartCannotPresentOrUploadOldIntentUnderAnotherUser() = runTest {
+    @Test fun rejectedRefreshCompletesConcurrentCallersAndRetainsOwnershipOfPendingIntent() = runTest {
         val metadata = MemoryOwnerStorage()
         val repository = FakeAccounts()
-        val durableIntent = mutableListOf("CREATE", "UPDATE", "DELETE")
-        var existingData = false
+        val durableIntent = mutableListOf<String>()
         fun coordinator() = ProtonCoreSessionCoordinator(repository.proxy, owner =
-            DurableAccountOwner(metadata) { existingData })
+            DurableAccountOwner(metadata) { durableIntent.isNotEmpty() })
         val first = coordinator()
         first.persistLogin(login("owner-a", "session-a"))
         first.activate(UserId("owner-a"))
-        existingData = true
-        first.onSessionForceLogout(first.getSession(SessionId("session-a"))!!, 401)
+        durableIntent += listOf("CREATE", "UPDATE", "DELETE")
+        val original = requireNotNull(first.getSession(SessionId("session-a")))
+        val sent = CompletableDeferred<Unit>()
+        val rejected = CompletableDeferred<Unit>()
+        var requests = 0
+        val auth = object : AuthRepository by unusedProxy<AuthRepository>() {
+            override suspend fun refreshSession(session: Session): ApiResult<Session> {
+                requests++
+                sent.complete(Unit)
+                rejected.await()
+                val error = ApiResult.Error.Http(httpCode = 401, message = "unauthorized")
+                val handler = TokenErrorHandler<Unit>(session.sessionId, first, first)
+                return handler.invoke(unusedProxy<ApiBackend<Unit>>(), error, ApiManager.Call(0L) { session })
+            }
+        }
+        first.bindAuthRepository(auth)
+        var keyCleanups = 0
+        first.bindForcedLogoutCleanup { keyCleanups++ }
+        withTimeout(5_000) {
+            coroutineScope {
+                val explicit = async { ProtonCoreSessionAdapter(SCOPE, LoginCore(login("owner-a", "unused")), first).refresh(SCOPE) }
+                sent.await()
+                val otherCaller = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { first.refreshSession(original) }
+                assertFalse(otherCaller.isCompleted)
+                rejected.complete(Unit)
+                assertEquals(GatewayOutcome.Failure(GatewayFailureCategory.AUTHENTICATION_REQUIRED), explicit.await())
+                assertFalse(otherCaller.await())
+            }
+        }
+        assertEquals(1, requests)
+        assertEquals(1, keyCleanups)
         assertEquals(GateCStoredSessionState.ABSENT, first.state())
 
         val restarted = coordinator()
@@ -356,6 +392,9 @@ class ProtonAccountOwnerIsolationTest {
     }
 
     private fun secret() = OperationSecret.takeAndClear("synthetic".toCharArray())
+    private inline fun <reified T> unusedProxy(): T = Proxy.newProxyInstance(
+        T::class.java.classLoader, arrayOf(T::class.java),
+    ) { _, method, _ -> error("Unexpected SDK callback: ${method.name}") } as T
     private fun secondFactor(method: SecondFactorMethod) = SecondFactor.Enabled(setOf(method), Fido2Info(null, emptyList()))
     private val SCOPE = AccountScope("primary")
     private fun login(owner: String, session: String, secondFactor: SecondFactor = SecondFactor.Disabled) = SessionInfo(

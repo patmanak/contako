@@ -5,12 +5,30 @@ import java.security.ProviderException
 import java.util.concurrent.atomic.AtomicInteger
 import me.proton.core.crypto.common.keystore.KeyStoreCrypto
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
 class GateCProtectedStorageGuardTest {
+    @Test fun protectedStartupRetriesTheGuardAndStartsSchedulingOnlyOnceAfterUnlock() {
+        var unlocked = false
+        var probes = 0
+        var starts = 0
+        val startup = ProtectedRuntimeStartup {
+            GateCProtectedStorageGuard.requireAvailable(fakeCrypto { probes++; unlocked })
+            starts++
+        }
+        assertFalse(startup.startIfAvailable())
+        assertEquals(0, starts)
+        unlocked = true
+        assertTrue(startup.startIfAvailable())
+        assertTrue(startup.startIfAvailable())
+        assertEquals(2, probes)
+        assertEquals(1, starts)
+    }
+
     @Test
     fun `available Android Keystore issues one database admission proof`() {
         val probes = AtomicInteger()

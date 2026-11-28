@@ -13,6 +13,8 @@ import com.patmanak.contako.data.android.mapping.AndroidGroupMembershipAvailabil
 import com.patmanak.contako.data.android.mapping.AndroidGroupMembershipSnapshot
 import com.patmanak.contako.data.android.mapping.AndroidGroupMembershipSnapshotBinaryCodec
 import com.patmanak.contako.data.android.mapping.CanonicalAndroidContactMapper
+import com.patmanak.contako.data.android.mapping.AndroidContactSnapshotBinaryCodec
+import com.patmanak.contako.data.local.AndroidProjectionBaselineEntity
 import com.patmanak.contako.data.android.provider.productionAndroidProjectionCoordinator
 import com.patmanak.contako.data.gateway.AccountScope
 import com.patmanak.contako.data.local.AndroidProjectionLedgerEntity
@@ -109,7 +111,7 @@ class RoomBoundedAndroidProjectionCoordinatorDeviceTest {
         val coordinator = RoomBoundedAndroidProjectionCoordinator(database, { _, _ ->
             writes++
             AndroidBoundedPageResult.Applied
-        }, presenceVerifier = AndroidCleanProjectionPresenceVerifier { _, candidates ->
+        }, presenceVerifier = AndroidCleanProjectionPresenceVerifier { _, candidates, _ ->
             candidates.map { it.canonicalContactId }.toSet()
         })
         assertEquals(AndroidBoundedPageResult.Applied, coordinator.projectPage(CONTEXT, null).second)
@@ -152,7 +154,7 @@ class RoomBoundedAndroidProjectionCoordinatorDeviceTest {
         // A later current presence proof clears presentation without authorizing a write.
         val verified = RoomBoundedAndroidProjectionCoordinator(database, { _, _ ->
             error("A current clean copy must not be rewritten")
-        }, presenceVerifier = AndroidCleanProjectionPresenceVerifier { _, candidates ->
+        }, presenceVerifier = AndroidCleanProjectionPresenceVerifier { _, candidates, _ ->
             candidates.map { it.canonicalContactId }.toSet()
         })
         assertEquals(AndroidBoundedPageResult.Applied, verified.projectPage(CONTEXT, null).second)
@@ -171,7 +173,7 @@ class RoomBoundedAndroidProjectionCoordinatorDeviceTest {
         ))
         val coordinator = RoomBoundedAndroidProjectionCoordinator(database, { _, _ ->
             error("A converged deletion must not project")
-        }, presenceVerifier = AndroidCleanProjectionPresenceVerifier { _, _ ->
+        }, presenceVerifier = AndroidCleanProjectionPresenceVerifier { _, _, _ ->
             error("A converged deletion requires no owned raw row")
         })
         assertEquals(AndroidBoundedPageResult.Applied, coordinator.projectPage(CONTEXT, null).second)
@@ -182,12 +184,15 @@ class RoomBoundedAndroidProjectionCoordinatorDeviceTest {
         val canonical = CanonicalContact(ACCOUNT.value, CONTACT, remoteContactId = "source")
         database.contactDao().upsert(canonical.toEntity())
         val mapper = CanonicalAndroidContactMapper()
-        val fingerprint = mapper.fingerprint(mapper.project(canonical)).sha256Hex
+        val contactSnapshot = mapper.project(canonical)
+        val fingerprint = mapper.fingerprint(contactSnapshot).sha256Hex
         val ledger = requireNotNull(database.androidProjectionLedgerDao().get(ACCOUNT.value, CONTACT))
         database.androidProjectionLedgerDao().update(ledger.copy(
             rawContactLocator = 1, canonicalProjectionFingerprint = fingerprint,
             androidBaselineFingerprint = fingerprint, adoptionState = AndroidAdoptionState.ADOPTED.name,
         ))
+        database.androidProjectionLedgerDao().upsertBaseline(AndroidProjectionBaselineEntity(ACCOUNT.value, CONTACT, fingerprint,
+            AndroidContactSnapshotBinaryCodec.encode(contactSnapshot)))
         val snapshot = AndroidGroupMembershipSnapshot.create(
             ACCOUNT.value, CONTACT, null, AndroidGroupMembershipAvailability.NO_EMAIL, emptyList(),
         )

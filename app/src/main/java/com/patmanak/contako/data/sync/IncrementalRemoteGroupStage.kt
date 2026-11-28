@@ -9,6 +9,11 @@ import com.patmanak.contako.data.gateway.RemoteGroupId
 
 internal fun interface RemoteGroupReconciliationStore {
     suspend fun knownRemoteIds(account: AccountScope): Set<RemoteGroupId> = emptySet()
+    suspend fun interruptedDeleteIds(account: AccountScope): Set<RemoteGroupId> = emptySet()
+    /** Commit the new label and the obligation to read its members in the same transaction. */
+    suspend fun commitWithMembershipScan(account: AccountScope, expectedGeneration: Long, writeGroups: suspend () -> Unit): Long {
+        error("Durable group membership scan unavailable")
+    }
     suspend fun commitDelta(account: AccountScope, upserts: AvailableContactGroups, deletedIds: Set<RemoteGroupId>) {
         error("Targeted group reconciliation unavailable")
     }
@@ -56,7 +61,10 @@ internal class IncrementalRemoteGroupStage(
         if (context != null && !context.fullInventory) {
             val events = context.events
             val known = store.knownRemoteIds(account)
-            val changed = when (val result = requireNotNull(eventSession).resources.groups(account, events.changedGroups)) {
+            // An interrupted DELETE needs a current label even when its original event interval
+            // was already acknowledged. An explicit deletion event already proves absence.
+            val verify = (store.interruptedDeleteIds(account) - events.deletedGroups) + events.changedGroups
+            val changed = when (val result = requireNotNull(eventSession).resources.groups(account, verify)) {
                 is GatewayOutcome.Success -> result.value
                 is GatewayOutcome.Failure -> {
                     if (result.category !in setOf(GatewayFailureCategory.NOT_FOUND, GatewayFailureCategory.MALFORMED_RESPONSE))
@@ -70,10 +78,11 @@ internal class IncrementalRemoteGroupStage(
             if (changed != null) {
                 if (isCancellationRequested()) return RemoteGroupStageResult.Cancelled
                 return try {
-                    store.commitDelta(account, changed, events.deletedGroups)
                     // An unknown new group can already contain members. Until its membership
                     // notifications are independently known, acquire the contact baseline once.
-                    if ((events.changedGroups - known).isNotEmpty()) context.fullInventory = true
+                    commitGroups(account, context, (events.changedGroups - known).isNotEmpty()) {
+                        store.commitDelta(account, changed, events.deletedGroups)
+                    }
                     context.groupsDurable = true
                     RemoteGroupStageResult.Success((known + events.changedGroups - events.deletedGroups).size)
                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
@@ -88,7 +97,9 @@ internal class IncrementalRemoteGroupStage(
         }
         if (isCancellationRequested()) return RemoteGroupStageResult.Cancelled
         return try {
-            store.commit(account, groups)
+            val discovered = context?.snapshot != null && groups.groups.isNotEmpty() &&
+                (groups.groups.map { it.id }.toSet() - store.knownRemoteIds(account)).isNotEmpty()
+            commitGroups(account, context, discovered) { store.commit(account, groups) }
             context?.groupsDurable = true
             context?.fullGroupCatalogDurable = true
             RemoteGroupStageResult.Success(groups.groups.size)
@@ -99,6 +110,23 @@ internal class IncrementalRemoteGroupStage(
             runCatching { exceptionObserver(syncPassExceptionCategory(error)) }
             RemoteGroupStageResult.LocalPersistenceFailure
         }
+    }
+
+    private suspend fun commitGroups(
+        account: AccountScope,
+        context: RemoteEventReadContext?,
+        discovered: Boolean,
+        writeGroups: suspend () -> Unit,
+    ) {
+        val snapshot = context?.snapshot
+        if (discovered && snapshot != null &&
+            snapshot.checkpoint.eventStrategyVersion != EventDrivenRemoteReadSession.GROUP_RESCAN_REQUIRED
+        ) {
+            context.membershipScanCommitted(store.commitWithMembershipScan(account, snapshot.generation, writeGroups))
+        } else {
+            writeGroups()
+        }
+        if (discovered && context != null) context.fullInventory = true
     }
 
     private fun failed(result: GatewayOutcome.Failure): RemoteGroupStageResult {

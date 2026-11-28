@@ -16,6 +16,106 @@ import org.junit.Test
 class ProtonVCardMappingContractTest {
     private val codec = ProtonContactVCardCodec()
 
+    @Test fun favoriteUsesOnlyTheVerifiedPrivatePartitionAndCanBeRemovedAfterImport() {
+        val marker = "X-CONTAKO-FAVORITE:1"
+        val imported = decodeFixture("fav",
+            ContactCardType.Signed to card("fav", "FN:Fixture"),
+            ContactCardType.EncryptedAndSigned to card("fav", "NOTE:Before\r\nx-contako-favorite:\r\n 1\r\n$marker\r\nX-OTHER:keep"))
+        assertTrue(imported.isFavorite)
+        assertEquals(2, protonFavoritePreservationKeys(imported.preservationEnvelope).size)
+        assertFalse(imported.values.any { it.label.equals("X-CONTAKO-FAVORITE", ignoreCase = true) })
+        for (favorite in listOf(true, false)) {
+            val encoded = codec.encode(imported.copy(isFavorite = favorite))
+            assertEquals(if (favorite) 1 else 0, unfoldBoundedVCard(encoded.encryptedPrivate).lines.count { it == marker })
+            assertFalse(encoded.signed.contains("X-CONTAKO-FAVORITE"))
+            assertFalse(encoded.clear.contains("X-CONTAKO-FAVORITE"))
+            assertTrue(encoded.encryptedPrivate.contains("X-OTHER:keep"))
+            val reopened = decodeFixture("fav", ContactCardType.Signed to encoded.signed,
+                ContactCardType.EncryptedAndSigned to encoded.encryptedPrivate)
+            assertEquals(favorite, reopened.isFavorite)
+            assertEquals("Before", reopened.valuesOf(ContactValueKind.NOTE).single().value)
+        }
+    }
+
+    @Test
+    fun legacyUnknownKeysSurviveFavoriteTogglesWithAnOversizedPrivateExtension() {
+        val marker = "X-CONTAKO-FAVORITE:1"
+        val largeValue = "z".repeat(17 * 1024)
+        val opaqueLines = listOf("X-BEFORE:first", "X-LARGE:$largeValue", "X-AFTER:last")
+        val properties = listOf(opaqueLines[0], marker, marker, opaqueLines[1], opaqueLines[2])
+        val id = "legacy-favorite"
+        val imported = decodeFixture(id, ContactCardType.Signed to card(id, "FN:Fixture"),
+            ContactCardType.EncryptedAndSigned to card(id, properties.joinToString("\r\n")))
+        // Room v29 kept the raw logical line and counted both markers in the unknown-value family.
+        val oldKeys = listOf("proton-card-3-1#line=3#value=0", "proton-card-3-1#line=6#value=3",
+            "proton-card-3-1#line=7#value=4")
+        val opaque = imported.valuesOf(ContactValueKind.UNKNOWN_VCARD_PROPERTY)
+        assertEquals(oldKeys, opaque.map { it.preservationKey })
+        assertEquals(oldKeys.map { "unknown_vcard_property@$it" }, opaque.map { it.id })
+        val large = opaque.single { it.label == "X-LARGE" }
+        assertTrue(codec.hasUnchangedPreservedValue(imported, large))
+        val changedValue = imported.copy(values = imported.values.map {
+            if (it.id == large.id) it.copy(value = it.value + "x") else it
+        })
+        assertTrue(runCatching { codec.encode(changedValue) }.isFailure)
+
+        var current = imported
+        for ((index, favorite) in listOf(false, true, true, false).withIndex()) {
+            val displayName = "Edited $index"
+            val encoded = codec.encode(current.copy(displayName = displayName, isFavorite = favorite))
+            val privateLines = unfoldBoundedVCard(encoded.encryptedPrivate).lines
+            assertEquals(if (favorite) 1 else 0, privateLines.count { it == marker })
+            assertTrue(privateLines.filter { it.startsWith("X-") && it != marker } == opaqueLines)
+            current = decodeFixture(id, ContactCardType.Signed to encoded.signed,
+                ContactCardType.EncryptedAndSigned to encoded.encryptedPrivate)
+            assertEquals(displayName, current.displayName)
+            assertEquals(favorite, current.isFavorite)
+            assertTrue(current.valuesOf(ContactValueKind.UNKNOWN_VCARD_PROPERTY).map { it.value } ==
+                listOf("first", largeValue, "last"))
+        }
+    }
+
+    @Test fun unsignedPublicAndMalformedFavoriteMarkersCannotSetOrPublishTheStar() {
+        val marker = "X-CONTAKO-FAVORITE"
+        for ((type, line) in listOf(
+            ContactCardType.ClearText to "$marker:1", ContactCardType.Signed to "$marker:1",
+            ContactCardType.Encrypted to "$marker:1", ContactCardType.EncryptedAndSigned to "ITEM1.$marker:1",
+            ContactCardType.EncryptedAndSigned to "$marker;TYPE=home:1", ContactCardType.EncryptedAndSigned to "$marker:yes",
+        )) {
+            val imported = decodeFixture("fav", type to card("fav", "FN:Fixture\r\n$line"))
+            assertFalse(imported.isFavorite)
+            val encoded = codec.encode(imported)
+            assertTrue(listOf(encoded.signed, encoded.clear, encoded.encryptedPrivate)
+                .flatMap { unfoldBoundedVCard(it).lines }.none { it == "$marker:1" })
+            if (line != "$marker:1") {
+                assertTrue(line in unfoldBoundedVCard(encoded.encryptedPrivate).lines)
+                assertTrue(imported.values.any { it.kind == ContactValueKind.UNKNOWN_VCARD_PROPERTY && it.label == marker })
+            }
+        }
+    }
+
+    @Test
+    fun editedNoteKeepsQuotedParameterDelimitersAndSubsequentParameters() {
+        val parameters = "X-LABEL=\"first;second:third\";X-DETAIL=\"one,two\";X-ORIGIN=fixture"
+        val imported = decodeFixture("quoted-params",
+            ContactCardType.Signed to card("quoted-params", "FN:Fixture"),
+            ContactCardType.EncryptedAndSigned to card("quoted-params", "NOTE;$parameters:Before"))
+        val encoded = codec.encode(imported.copy(values = imported.values.map {
+            if (it.kind == ContactValueKind.NOTE) it.copy(value = "After") else it
+        }))
+        assertTrue(unfoldBoundedVCard(encoded.encryptedPrivate).lines.contains("NOTE;$parameters:After"))
+    }
+
+    @Test
+    fun timeZoneTextRetainsMultipleComponentsAndRejectsVCardDelimiters() {
+        val validator = ProtonContactFieldValidator()
+        val zone = ContactValue("zone", ContactValueKind.TIME_ZONE, "America/Argentina/Buenos_Aires", order = 0)
+        assertEquals(null, validator.editableValueError(zone))
+        for (separator in listOf(";", ",", ":")) {
+            assertEquals(EditableValueError.TIME_ZONE, validator.editableValueError(zone.copy(value = zone.value + separator)))
+        }
+    }
+
     @Test
     fun `note edit upgrades clear email provenance to signed output without losing email groups`() {
         val imported = decodeFixture("legacy-note",

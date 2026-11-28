@@ -324,7 +324,7 @@ class FieldCompatibilityDeviceTest {
         override suspend fun saveContactWithGroupAssignments(contact: CanonicalContact, assignments: Set<ContactGroupAssignment>,
             managedGroupIds: Set<String>, baseline: ContactEditBaseline?): SaveResult<CanonicalContact> { writes++; error("No write from help") }
         override suspend fun deleteContact(accountId: String, contactId: String) { writes++; error("No delete from help") }
-        override suspend fun saveGroup(group: ContactGroup): SaveResult<ContactGroup> { writes++; error("No group write from help") }
+        override suspend fun saveGroup(group: ContactGroup, baseline: ContactGroup?): SaveResult<ContactGroup> { writes++; error("No group write from help") }
         override suspend fun deleteGroup(accountId: String, groupId: String) { writes++; error("No group delete from help") }
     }
 }

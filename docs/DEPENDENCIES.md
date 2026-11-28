@@ -8,7 +8,7 @@ milestones. Full notices and source attribution MUST remain with distributed bui
 ## Proton integration
 
 The catalog pins Proton Core 36.8.0 and explicitly constrains
-`com.patmanak.contako.crypto:android-golib:2.10.0-2-go1.27.1-16k-linux2`, the
+`com.patmanak.contako.crypto:android-golib:2.11.1-go1.27.4-16k-linux2`, the
 [source-built Proton bundle](../app/native/golib/README.md). Core's
 [published crypto POM](https://repo.maven.apache.org/maven2/me/proton/core/crypto-android/36.8.0/crypto-android-36.8.0.pom)
 requests golib 2.9.0-2; the build substitutes that request with the same
@@ -39,18 +39,19 @@ be reported as device/Web compatibility. Build commands are in
 ## Security interpretation
 
 The upstream android-golib 2.10.0-2 artifact retains unsupported Go 1.23.12.
-Contako rebuilds unchanged pinned Proton OpenPGP/SRP sources with Go 1.27.1,
-checks the retained public JNI API against the official SHA-256-locked AAR and
-verifies the runtime/module identity of all four native architectures. The unused
+Contako builds Proton's tagged GopenPGP v2.11.1-proton, go-crypto v1.5.2-proton
+and go-srp v0.0.7 sources with Go 1.27.4. The build checks each retained public
+Java signature against its declaring class in the SHA-256-locked official AAR.
+It verifies the Go runtime and cryptography module versions, including CIRCL
+v1.6.3, in each of the four native architectures. The unused
 key-transparency JNI module and its unrelated dependencies are omitted; the
 selected Core sources and Contako do not reference it. The recipe retains linked
 module notices and source provenance. Future Core upgrades MUST recheck that boundary.
 
 The current rebuild uses external NDK linking with a 16 KiB maximum/common page
-size and rejects incompatible ELF LOAD/RELRO segments before packaging. Java/JNI
-API, pinned Go modules and license contents remain unchanged by this alignment
-change. This structural evidence does not establish execution on a 16 KiB-page
-device. See Android's [page-size guidance](https://developer.android.com/guide/practices/page-sizes).
+size and rejects incompatible ELF LOAD/RELRO segments before packaging.
+Execution on a 16 KiB-page device requires a separate runtime test.
+See Android's [page-size guidance](https://developer.android.com/guide/practices/page-sizes).
 
 The [ASN.1 memory-exhaustion advisory](https://pkg.go.dev/vuln/GO-2025-4011)
 affects the upstream runtime generation; a supported compiler rebuild addresses

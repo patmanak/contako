@@ -1,0 +1,56 @@
+name: Android checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  jvm-and-lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: app
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: app/native/golib/go.mod
+          cache: false
+
+      - name: Select JDK 21 and install Android build tools
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018'
+
+      - name: Rebuild Proton cryptography
+        run: |
+          bash native/golib/build.sh --go-home "$(go env GOROOT)" --android-sdk "$ANDROID_HOME" \
+            --android-ndk "$ANDROID_HOME/ndk/27.2.12479018" --java-home "$JAVA_HOME" --work "$RUNNER_TEMP/contako-golib"
+
+      - name: Verify cryptography, run JVM tests and Android lint
+        run: |
+          bash gradlew --no-daemon --max-workers=2 --dependency-verification strict \
+            -PcontakoTestBuildType=debug -PcontakoCandidatePackageSuffix=candidate \
+            verifySourceBuiltCrypto testDebugUnitTest lintDebug
+
+      - name: Check exported Room schemas
+        run: |
+          if [[ -n "$(git status --porcelain --untracked-files=all -- schemas/)" ]]; then
+            git status --short -- schemas/
+            exit 1
+          fi

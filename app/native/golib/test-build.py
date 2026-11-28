@@ -19,7 +19,7 @@ class BuildPreflightTest(unittest.TestCase):
         self.sdk = self.root / 'sdk'
         for folder in (self.go / 'bin', self.java / 'bin', self.ndk, self.sdk / 'platforms'):
             folder.mkdir(parents=True)
-        self.executable(self.go / 'bin/go', 'go1.27.1')
+        self.executable(self.go / 'bin/go', 'go1.27.4')
         self.executable(self.java / 'bin/javac', 'javac 21.0.13')
         (self.ndk / 'source.properties').write_text('Pkg.Revision = 27.2.12479018\n')
 
@@ -50,7 +50,7 @@ class BuildPreflightTest(unittest.TestCase):
 
     def test_wrong_go(self):
         self.executable(self.go / 'bin/go', 'go1.26.8')
-        self.reject('GO_1_27_1_REQUIRED')
+        self.reject('GO_1_27_4_REQUIRED')
 
     def test_wrong_java(self):
         self.executable(self.java / 'bin/javac', 'javac 17.0.1')

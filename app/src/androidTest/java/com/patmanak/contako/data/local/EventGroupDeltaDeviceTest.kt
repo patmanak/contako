@@ -7,8 +7,14 @@ import com.patmanak.contako.data.gateway.AccountScope
 import com.patmanak.contako.data.gateway.AvailableContactGroups
 import com.patmanak.contako.data.gateway.RemoteContactGroup
 import com.patmanak.contako.data.gateway.RemoteGroupId
+import com.patmanak.contako.data.sync.EventDrivenRemoteReadSession
+import com.patmanak.contako.domain.model.CanonicalContact
 import com.patmanak.contako.domain.model.ContactGroup
+import com.patmanak.contako.domain.model.ContactValue
+import com.patmanak.contako.domain.model.ContactValueKind
+import com.patmanak.contako.domain.model.GroupMembership
 import com.patmanak.contako.domain.repository.SaveResult
+import com.patmanak.contako.domain.repository.SaveValidationIssue
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -34,6 +40,93 @@ class EventGroupDeltaDeviceTest {
         repository = RoomContactRepository(database, clock = { 1000L })
     }
     @After fun tearDown() { database.close(); context.deleteDatabase(NAME) }
+
+    @Test fun openRenameCannotRemoveAnImportedMembershipEvenAtTheSameGroupRevision() = runBlocking {
+        store.commit(ACCOUNT, groups(remote("a", "Initial")))
+        val opened = group("a")
+        val email = ContactValue("mail", ContactValueKind.EMAIL, "member@example.test", order = 0)
+        assertTrue(repository.saveContact(CanonicalContact(ACCOUNT.value, "member", firstName = "Member",
+            values = listOf(email))) is SaveResult.Saved)
+        val importedMember = GroupMembership("member", email.id)
+        database.contactGroupDao().insertMemberships(listOf(importedMember.toEntity(opened)))
+        val current = group("a")
+        assertEquals(opened.revision, current.revision)
+        val renamed = opened.copy(name = "Renamed")
+
+        assertEquals(SaveResult.Rejected(setOf(SaveValidationIssue.STALE_GROUP_EDIT)), repository.saveGroup(renamed, opened))
+        assertEquals(current, group("a"))
+        assertNull(database.outboxDao().get(ACCOUNT.value, "GROUP", "a"))
+
+        val accepted = repository.saveGroup(current.copy(name = "Renamed"), current) as SaveResult.Saved
+        assertEquals(listOf(importedMember), accepted.value.memberships)
+        assertEquals("Renamed", group("a").name)
+    }
+
+    @Test fun savingAnOpenGroupAfterRemoteDeletionRetainsTheTombstone() = runBlocking {
+        store.commit(ACCOUNT, groups(remote("a", "Initial")))
+        val opened = group("a")
+        store.commitDelta(ACCOUNT, groups(), setOf(RemoteGroupId("a")))
+        val tombstone = group("a")
+        assertTrue(tombstone.isDeleted)
+
+        assertEquals(SaveResult.Rejected(setOf(SaveValidationIssue.STALE_GROUP_EDIT)),
+            repository.saveGroup(opened.copy(name = "Local edit"), opened))
+        assertEquals(tombstone, group("a"))
+        assertNull(database.outboxDao().get(ACCOUNT.value, "GROUP", "a"))
+    }
+
+    @Test fun renamedLabelBlocksAnInterruptedDeletionBeforeAnotherDrainForDeltaAndFullCatalog() = runBlocking {
+        for ((owner, fullCatalog) in listOf(ACCOUNT to false, FOREIGN to true)) {
+            store.commit(owner, groups(remote("a", "Original")))
+            repository.deleteGroup(owner.value, "a")
+            val pending = requireNotNull(database.outboxDao().get(owner.value, "GROUP", "a"))
+            assertEquals(1, database.outboxDao().claim(owner.value, "GROUP", "a", pending.revision, 2000L))
+            assertEquals(setOf(RemoteGroupId("a")), store.interruptedDeleteIds(owner))
+            val changed = groups(remote("a", "Renamed remotely"))
+            if (fullCatalog) store.commit(owner, changed) else store.commitDelta(owner, changed, emptySet())
+
+            database.outboxDao().recoverInterrupted(owner.value, 3000L)
+            val blocked = requireNotNull(database.outboxDao().get(owner.value, "GROUP", "a"))
+            assertEquals(DurableMutationState.ACTION_REQUIRED.name, blocked.state)
+            assertEquals("GROUP_EDIT_DELETE_RECOVERY_REQUIRED", blocked.blockedReason)
+            assertEquals(pending.remoteVersion, blocked.remoteVersion)
+            assertEquals(pending.revision, blocked.revision)
+            assertTrue(database.outboxDao().getEligible(owner.value, 4000L, 10).isEmpty())
+            assertTrue(store.interruptedDeleteIds(owner).isEmpty())
+        }
+    }
+
+    @Test fun groupAndOutstandingMemberScanCommitAndRollBackTogetherAcrossRestart() = runBlocking {
+        val old = ContactInventoryCheckpointEntity(ACCOUNT.value, 5L, "old-cursor",
+            EventDrivenRemoteReadSession.STRATEGY_VERSION, 12L)
+        val checkpoints = database.contactInventoryCheckpointDao()
+        checkpoints.insertInitialCheckpoint(old)
+        assertTrue(runCatching {
+            store.commitWithMembershipScan(ACCOUNT, old.generation) {
+                store.commitDelta(ACCOUNT, groups(remote("a", "New group")), emptySet())
+                error("Synthetic failure after label write")
+            }
+        }.isFailure)
+        assertEquals(old, checkpoints.getCheckpoint(ACCOUNT.value))
+        assertNull(database.contactGroupDao().get(ACCOUNT.value, "a"))
+
+        val next = store.commitWithMembershipScan(ACCOUNT, old.generation) {
+            store.commitDelta(ACCOUNT, groups(remote("a", "New group")), emptySet())
+        }
+        assertEquals(6L, next)
+        database.close()
+        database = ContakoDatabase.create(context, NAME)
+        store = RoomRemoteGroupReconciliationStore(database)
+        assertEquals("New group", group("a").name)
+        assertEquals(old.copy(generation = next, eventStrategyVersion = EventDrivenRemoteReadSession.GROUP_RESCAN_REQUIRED),
+            database.contactInventoryCheckpointDao().getCheckpoint(ACCOUNT.value))
+        assertTrue(runCatching {
+            store.commitWithMembershipScan(ACCOUNT, old.generation) {
+                store.commitDelta(ACCOUNT, groups(remote("b", "Stale group")), emptySet())
+            }
+        }.isFailure)
+        assertNull(database.contactGroupDao().get(ACCOUNT.value, "b"))
+    }
 
     @Test fun knownIdentitiesExcludeDeletedLocalOnlyAndForeignGroups() = runBlocking {
         store.commit(ACCOUNT, groups(remote("a", "A"), remote("b", "B")))

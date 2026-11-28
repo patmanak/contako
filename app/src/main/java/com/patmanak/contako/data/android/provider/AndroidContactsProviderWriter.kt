@@ -46,10 +46,11 @@ internal sealed interface AndroidProviderProjectionResult {
         val sourceIdentityChanged: Boolean = false,
         /** Observed after this successful version-guarded batch, before any callback. */
         val rawContactVersion: Long? = null,
+        val favoriteChanged: Boolean = false,
     ) : AndroidProviderProjectionResult {
         init {
             require(changedDataRows >= 0)
-            require(changedDataRows > 0 || sourceIdentityChanged)
+            require(changedDataRows > 0 || sourceIdentityChanged || favoriteChanged)
             require(rawContactVersion == null || rawContactVersion >= 0)
         }
 
@@ -155,6 +156,7 @@ internal class AndroidContactsProviderWriter(
         expectedCanonicalContactIdClaim: String?,
         expectedSourceIdentity: AndroidExpectedSourceIdentity,
         canonicalContactIdClaimAfterWrite: String = requireNotNull(expectedCanonicalContactIdClaim),
+        expectedFavorite: Boolean = false,
     ): AndroidProviderAcknowledgementResult {
         require(rawContactId > 0 && expectedRawContactVersion >= 0)
         require(canonicalContactIdClaimAfterWrite.isNotBlank())
@@ -170,7 +172,7 @@ internal class AndroidContactsProviderWriter(
         val selection = "${ContactsContract.RawContacts._ID} = ? AND " +
             "${ContactsContract.RawContacts.ACCOUNT_NAME} = ? AND " +
             "${ContactsContract.RawContacts.ACCOUNT_TYPE} = ? AND " +
-            "${ContactsContract.RawContacts.VERSION} = ? AND $claimClause AND $sourceClause"
+            "${ContactsContract.RawContacts.VERSION} = ? AND $claimClause AND $sourceClause AND ${ContactsContract.RawContacts.STARRED} = ?"
         val args = buildList {
             add(rawContactId.toString())
             add(accountName.value)
@@ -178,6 +180,7 @@ internal class AndroidContactsProviderWriter(
             add(expectedRawContactVersion.toString())
             if (expectedCanonicalContactIdClaim != null) add(expectedCanonicalContactIdClaim)
             if (expectedSourceIdentity is AndroidExpectedSourceIdentity.Present) add(expectedSourceIdentity.value)
+            add(expectedFavorite.asInt().toString())
         }.toTypedArray()
         val updated = try {
             contentResolver.update(
@@ -238,16 +241,17 @@ internal class AndroidContactsProviderWriter(
             is AndroidExpectedSourceIdentity.Present -> false
         }
         assertOwnedRawContactIdentity(accountName, rawContactId, expectedSourceIdentity)
-        if (!hasExactRawContactVersion(
-                accountName,
-                rawContactId,
-                expectedRawContactVersion,
-                expectedSourceIdentity,
-            )
-        ) {
+        val projectionSelection = rawContactSelection(expectedSourceIdentity) +
+            " AND ${ContactsContract.RawContacts.DIRTY} = 0 AND ${ContactsContract.RawContacts.DELETED} = 0" +
+            " AND ${ContactsContract.RawContacts.STARRED} = ?"
+        val projectionArgs = rawContactSelectionArgs(accountName, rawContactId, expectedRawContactVersion, expectedSourceIdentity) +
+            plan.observedFavorite.asInt().toString()
+        val matchingRawContacts = queryCount(ContactsContract.RawContacts.CONTENT_URI, projectionSelection, projectionArgs)
+        if (matchingRawContacts > 1) throw AndroidProviderBoundaryException(AndroidProviderFailureCategory.ACCOUNT_SCOPE_MISMATCH)
+        if (matchingRawContacts == 0) {
             return replan(AndroidProviderProjectionReplanReason.RAW_CONTACT_VERSION)
         }
-        if (plan.operations.isEmpty() && membershipOperations.isEmpty() && !sourceChangeRequired) {
+        if (plan.operations.isEmpty() && membershipOperations.isEmpty() && !sourceChangeRequired && !plan.favoriteChanged) {
             validateProjectionPayload(accountName, sourceIdentityAfterWrite, plan, membershipPlan)
             if (!hasExactOwnedGroups(accountName, membershipPlan?.assertedGroupBindings.orEmpty())) {
                 return replan(AndroidProviderProjectionReplanReason.GROUP_BINDINGS)
@@ -296,10 +300,7 @@ internal class AndroidContactsProviderWriter(
         // Claim the exact observed raw-contact version first. The provider executes the batch in
         // one transaction; later Data mutations may themselves advance RawContacts.VERSION.
         operations += ContentProviderOperation.newAssertQuery(rawUri)
-            .withSelection(
-                rawContactSelection(expectedSourceIdentity),
-                rawContactSelectionArgs(accountName, rawContactId, expectedRawContactVersion, expectedSourceIdentity),
-            )
+            .withSelection(projectionSelection, projectionArgs)
             .withExpectedCount(1)
             .build()
         assertedGroupBindingChunks.forEach { assertedGroupBindings ->
@@ -410,6 +411,7 @@ internal class AndroidContactsProviderWriter(
             )
             .withValue(ContactsContract.RawContacts.DIRTY, 0)
             .apply {
+                if (plan.favoriteChanged) withValue(ContactsContract.RawContacts.STARRED, plan.desired.isFavorite.asInt())
                 if (sourceIdentityAfterWrite != null) {
                     withValue(ContactsContract.RawContacts.SOURCE_ID, sourceIdentityAfterWrite)
                 }
@@ -460,6 +462,7 @@ internal class AndroidContactsProviderWriter(
             changedDataRows = plan.operations.size + membershipOperations.size,
             sourceIdentityChanged = sourceChangeRequired,
             rawContactVersion = postWriteVersion,
+            favoriteChanged = plan.favoriteChanged,
         )
     }
 
@@ -496,21 +499,6 @@ internal class AndroidContactsProviderWriter(
     private fun replan(reason: AndroidProviderProjectionReplanReason): AndroidProviderProjectionResult {
         runCatching { replanObserver.onReplan(reason) }
         return AndroidProviderProjectionResult.ReplanRequired
-    }
-
-    private fun hasExactRawContactVersion(
-        accountName: AndroidProviderAccountName,
-        rawContactId: Long,
-        expectedRawContactVersion: Long,
-        expectedSourceIdentity: AndroidExpectedSourceIdentity,
-    ): Boolean {
-        val count = queryCount(
-            ContactsContract.RawContacts.CONTENT_URI,
-            rawContactSelection(expectedSourceIdentity),
-            rawContactSelectionArgs(accountName, rawContactId, expectedRawContactVersion, expectedSourceIdentity),
-        )
-        if (count > 1) throw AndroidProviderBoundaryException(AndroidProviderFailureCategory.ACCOUNT_SCOPE_MISMATCH)
-        return count == 1
     }
 
     private fun assertOwnedRawContactIdentity(

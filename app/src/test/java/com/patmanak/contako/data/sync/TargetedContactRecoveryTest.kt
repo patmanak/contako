@@ -32,6 +32,7 @@ class TargetedContactRecoveryTest {
         assertEquals(0, counters.published)
         assertEquals(42L, counters.lastSuccess)
         assertEquals(1, counters.mutationRecovery)
+        assertTrue(counters.blockedDeleteReads.isEmpty())
         assertEquals(before, witnesses)
     }
 
@@ -45,6 +46,7 @@ class TargetedContactRecoveryTest {
         assertEquals(SyncPassOutcome.SUCCESS, executor.execute(request(setOf(SyncTrigger.MANUAL, SyncTrigger.TARGETED_RECOVERY))))
         assertEquals(1, counters.inventory)
         assertEquals(1, counters.published)
+        assertEquals(listOf("blocked-delete-a", "blocked-delete-b"), counters.blockedDeleteReads)
         assertEquals(1, store.settled)
     }
 
@@ -154,7 +156,8 @@ class TargetedContactRecoveryTest {
     }
 
     private class Counters(var inventory: Int = 0, var android: Int = 0, var published: Int = 0,
-        var lastSuccess: Long = 42, var mutationRecovery: Int = 0)
+        var lastSuccess: Long = 42, var mutationRecovery: Int = 0,
+        val blockedDeleteReads: MutableList<String> = mutableListOf())
 
     private fun executor(recovery: TargetedContactRecovery, prerequisite: SyncPrerequisiteState = SyncPrerequisiteState.READY): Pair<ContakoSyncPassExecutor, Counters> {
         val counters = Counters()
@@ -174,6 +177,11 @@ class TargetedContactRecoveryTest {
             })
         val mutations = object : MutationExecutionStore {
             override suspend fun recoverInterrupted(accountId: String, nowEpochMillis: Long): Int { counters.mutationRecovery++; return 0 }
+            override suspend fun reconcileBlockedDeletes(accountId: String, nowEpochMillis: Long, mayRead: suspend () -> Boolean): Int {
+                assertEquals(ACCOUNT.value, accountId)
+                if (mayRead()) counters.blockedDeleteReads += listOf("blocked-delete-a", "blocked-delete-b")
+                return 0
+            }
             override suspend fun eligible(accountId: String, nowEpochMillis: Long, limit: Int) = emptyList<DurableMutationCommand>()
             override suspend fun claim(command: DurableMutationCommand, nowEpochMillis: Long) = error("No outbox")
             override suspend fun recordFailure(command: DurableMutationCommand, category: GatewayFailureCategory, decision: RetryDecision) = error("No outbox")

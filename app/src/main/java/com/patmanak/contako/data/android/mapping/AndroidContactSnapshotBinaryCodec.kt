@@ -27,11 +27,14 @@ internal class AndroidContactSnapshotCodecException(
  * only [AndroidContactRow.binaryReference].
  */
 internal object AndroidContactSnapshotBinaryCodec {
+    val favoriteFormatHeader: ByteArray
+        get() = ByteBuffer.allocate(8).putInt(MAGIC).putInt(FORMAT_WITH_FAVORITE).array()
+
     fun encode(snapshot: AndroidContactSnapshot): ByteArray {
         validateSnapshot(snapshot)
         val writer = BoundedWriter(MAX_TOTAL_BYTES)
         writer.writeInt(MAGIC)
-        writer.writeInt(FORMAT_VERSION)
+        writer.writeInt(if (snapshot.hasFavoriteObservation) FORMAT_WITH_FAVORITE else FORMAT_VERSION)
         writer.writeString(snapshot.canonicalContactId)
         writer.writeInt(snapshot.rows.size)
         snapshot.rows.forEach { row ->
@@ -59,6 +62,7 @@ internal object AndroidContactSnapshotBinaryCodec {
                 if (row.kind == AndroidRowKind.PHOTO) MAX_PHOTO_REFERENCE_BYTES else MAX_STRING_BYTES,
             )
         }
+        if (snapshot.hasFavoriteObservation) writer.writeBoolean(snapshot.isFavorite)
         return writer.toByteArray()
     }
 
@@ -66,7 +70,8 @@ internal object AndroidContactSnapshotBinaryCodec {
         if (encoded.size > MAX_TOTAL_BYTES) fail(AndroidContactSnapshotCodecFailure.BOUND_EXCEEDED)
         val reader = BoundedReader(encoded)
         if (reader.readInt() != MAGIC) fail(AndroidContactSnapshotCodecFailure.MALFORMED_FORMAT)
-        if (reader.readInt() != FORMAT_VERSION) fail(AndroidContactSnapshotCodecFailure.UNSUPPORTED_VERSION)
+        val format = reader.readInt()
+        if (format != FORMAT_VERSION && format != FORMAT_WITH_FAVORITE) fail(AndroidContactSnapshotCodecFailure.UNSUPPORTED_VERSION)
         val canonicalContactId = reader.readString()
         val rowCount = reader.readCount(MAX_ROWS)
         val rows = ArrayList<AndroidContactRow>(rowCount)
@@ -114,9 +119,10 @@ internal object AndroidContactSnapshotBinaryCodec {
             }
             rows += row
         }
+        val isFavorite = format == FORMAT_WITH_FAVORITE && reader.readBoolean()
         if (!reader.isExhausted()) fail(AndroidContactSnapshotCodecFailure.MALFORMED_FORMAT)
         return try {
-            AndroidContactSnapshot(canonicalContactId, rows)
+            AndroidContactSnapshot(canonicalContactId, rows, isFavorite, format == FORMAT_WITH_FAVORITE)
         } catch (_: IllegalArgumentException) {
             fail(AndroidContactSnapshotCodecFailure.MALFORMED_FORMAT)
         }
@@ -321,6 +327,7 @@ internal object AndroidContactSnapshotBinaryCodec {
 
 private const val MAGIC = 0x43544153 // CTAS
 private const val FORMAT_VERSION = 1
+private const val FORMAT_WITH_FAVORITE = 2
 private const val NULL_LENGTH = -1
 private const val MAX_ROWS = 128
 private const val MAX_STRING_BYTES = 16 * 1_024

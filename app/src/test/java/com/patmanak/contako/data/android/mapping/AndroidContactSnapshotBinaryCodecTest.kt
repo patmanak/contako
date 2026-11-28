@@ -100,6 +100,24 @@ class AndroidContactSnapshotBinaryCodecTest {
         }
     }
 
+    @Test fun `legacy receipts distinguish an unobserved star from either observed value`() {
+        val snapshot = AndroidContactSnapshot("fixture", emptyList())
+        val versionOne = java.nio.ByteBuffer.allocate(23)
+            .putInt(0x43544153).putInt(1).putInt(7).put("fixture".toByteArray()).putInt(0).array()
+        val legacy = snapshot.copy(hasFavoriteObservation = false)
+        assertArrayEquals(versionOne, AndroidContactSnapshotBinaryCodec.encode(legacy))
+        assertEquals(legacy, AndroidContactSnapshotBinaryCodec.decode(versionOne))
+        val observedFalse = AndroidContactSnapshotBinaryCodec.encode(snapshot)
+        assertFalse(versionOne.contentEquals(observedFalse))
+        assertEquals(snapshot, AndroidContactSnapshotBinaryCodec.decode(observedFalse))
+        val starred = snapshot.copy(isFavorite = true)
+        val encoded = AndroidContactSnapshotBinaryCodec.encode(starred)
+        assertEquals(starred, AndroidContactSnapshotBinaryCodec.decode(encoded))
+        assertFailure(AndroidContactSnapshotCodecFailure.TRUNCATED) {
+            AndroidContactSnapshotBinaryCodec.decode(encoded.copyOf(encoded.size - 1))
+        }
+    }
+
     @Test
     fun `malformed magic version trailing bytes and utf8 are categorized`() {
         val encoded = AndroidContactSnapshotBinaryCodec.encode(
@@ -109,7 +127,7 @@ class AndroidContactSnapshotBinaryCodecTest {
             AndroidContactSnapshotBinaryCodec.decode(encoded.copyOf().also { it[0] = 0 })
         }
         assertFailure(AndroidContactSnapshotCodecFailure.UNSUPPORTED_VERSION) {
-            AndroidContactSnapshotBinaryCodec.decode(encoded.copyOf().also { writeInt(it, 4, 2) })
+            AndroidContactSnapshotBinaryCodec.decode(encoded.copyOf().also { writeInt(it, 4, 3) })
         }
         assertFailure(AndroidContactSnapshotCodecFailure.MALFORMED_FORMAT) {
             AndroidContactSnapshotBinaryCodec.decode(encoded + byteArrayOf(0))

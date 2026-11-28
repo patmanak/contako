@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="contact_favorite">Favoriet</string>
+    <string name="contact_not_favorite">Geen favoriet</string>
+    <string name="directory_favorites">Favorieten</string>
     <string name="sync_android_issues_title">Problemen met telefooncontacten</string>
     <string name="sync_android_issues_body">Sommige wijzigingen konden niet met Android worden uitgewisseld. De betrokken contacten staan hieronder.</string>
     <string name="sync_android_read_failed">Wijzigingen op de telefoon konden niet worden gelezen. Ze blijven opgeslagen in Android-contacten.</string>
@@ -52,7 +55,10 @@
     <string name="auth_human_title">Volledige Proton-verificatie</string>
     <string name="auth_human_webview_update">Werk Android System WebView bij om de Proton-verificatie te voltooien. Ga daarna terug en probeer opnieuw in te loggen.</string>
     <string name="auth_human_unavailable">Contako kan deze Proton verificatie-uitdaging in de huidige build niet veilig openen. Aanmelden is gestopt zonder het verzoek te omzeilen.</string>
+    <string name="auth_restricted_title">Aanmelding geblokkeerd door Proton</string>
+    <string name="auth_restricted_body">Controleer de status van je account op de website van Proton.</string>
     <string name="auth_back_to_sign_in">Terug om in te tekenen</string>
+    <string name="protected_storage_unavailable">De beveiligde opslag is niet beschikbaar. Ontgrendel je apparaat en probeer het opnieuw.</string>
     <string name="nav_contacts">Contacten</string>
     <string name="nav_groups">Groepen</string>
     <string name="nav_sync">Synchroniseren</string>
@@ -363,6 +369,7 @@
     <string name="about_license_summary">© 2026 Patmanak · GPL-3.0-or-later.\nContako gebruikt Proton Core, AndroidX en andere opensourcebibliotheken onder hun eigen licenties. Proton-namen en -logo’s behoren toe aan hun eigenaren.</string>
     <string name="about_license_details">Licenties en bronvermeldingen</string>
     <string name="error_stale_contact_edit">Dit contact is elders gewijzigd. Uw concept blijft behouden. Open het contact opnieuw voordat u uw wijzigingen toepast.</string>
+    <string name="error_stale_group_edit">Deze groep is gewijzigd. Open de groep opnieuw voordat u uw wijzigingen toepast.</string>
     <string name="error_group_operation_unavailable">Proton staat bepaalde groepsbewerkingen momenteel niet toe voor dit account. Contacten blijven bewerkbaar.</string>
     <string name="sync_alert_title">Synchronisatiemeldingen</string>
     <string name="sync_alert_body">Open Contako om een synchronisatieprobleem te bekijken.</string>

@@ -38,6 +38,7 @@ internal fun contactInformationFields(contact: CanonicalContact, original: Canon
 
 internal fun ContactEditorState.informationContact(): CanonicalContact =
     (original ?: CanonicalContact("information-draft", "information-draft")).copy(
+        isFavorite = isFavorite,
         firstName = firstName, lastName = lastName, displayName = displayName,
         values = values + images + original?.values.orEmpty().filter {
             it.kind in setOf(ContactValueKind.STRUCTURED_NAME, ContactValueKind.UNKNOWN_VCARD_PROPERTY)

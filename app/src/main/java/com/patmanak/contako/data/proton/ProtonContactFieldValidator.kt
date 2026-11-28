@@ -109,7 +109,7 @@ class ProtonContactFieldValidator(
         when {
             UTC_OFFSET.matches(raw) -> Unit
             raw.startsWith("https://", ignoreCase = true) -> validateSafeUri(raw)
-            else -> require(TIME_ZONE_TEXT.matches(raw))
+            else -> require(raw.none { it == ';' || it == ',' || it == ':' })
         }
     }
 
@@ -497,7 +497,6 @@ class ProtonContactFieldValidator(
         const val MAX_RASTER_PIXELS = 32L * 1_024 * 1_024
         val LANGUAGE_TAG = Regex("^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$")
         val UTC_OFFSET = Regex("^[+-](?:0\\d|1[0-4]):?[0-5]\\d$")
-        val TIME_ZONE_TEXT = Regex("^[^;,:\\r\\n]{1,16384}(?:/[^;,:\\r\\n]{1,16384})*$")
         val GENDER = Regex("^(?:M|F|O|N|U)?(?:;[^;\\r\\n]{0,16384})?$")
         val FULL_DATE = Regex("^(?:\\d{4}-\\d{2}-\\d{2}|\\d{8})$")
         val YEARLESS_DATE = Regex("^--(?:\\d{2}-\\d{2}|\\d{4})$")

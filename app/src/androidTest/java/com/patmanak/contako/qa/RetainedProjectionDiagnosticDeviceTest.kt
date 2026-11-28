@@ -21,6 +21,7 @@ import com.patmanak.contako.data.sync.AndroidProjectionReplanObserver
 import com.patmanak.contako.data.sync.RoomSyncStatusStore
 import com.patmanak.contako.data.sync.SyncPassStageObserver
 import com.patmanak.contako.data.sync.composeProductionSharedSyncRuntime
+import com.patmanak.contako.data.sync.productionSyncDependencies
 import com.patmanak.contako.domain.sync.SyncTrigger
 import java.util.Collections
 import kotlinx.coroutines.CoroutineScope
@@ -66,7 +67,7 @@ class RetainedProjectionDiagnosticDeviceTest {
         val originalLocators = retainedLocators()
         try {
             val runtime = composeProductionSharedSyncRuntime(
-                context, database, proton, runnerScope = scope,
+                context, database, productionSyncDependencies(proton), runnerScope = scope,
                 passStageObserver = SyncPassStageObserver {
                     stages += "${it.name}:${SystemClock.elapsedRealtime() - started}"
                 },

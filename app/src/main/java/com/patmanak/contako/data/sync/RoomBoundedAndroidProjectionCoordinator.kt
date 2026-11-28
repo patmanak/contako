@@ -33,6 +33,7 @@ internal fun interface AndroidCleanProjectionPresenceVerifier {
     suspend fun present(
         context: AndroidInteroperabilityContext,
         candidates: List<AndroidProjectionLedgerEntity>,
+        favoriteObservations: Map<String, Boolean>,
     ): Set<String>
 }
 
@@ -46,7 +47,7 @@ internal class RoomBoundedAndroidProjectionCoordinator(
         AndroidCanonicalGroupProjectionCoordinator { AndroidBoundedPageResult.Applied },
     private val canonicalMapper: CanonicalAndroidContactMapper = CanonicalAndroidContactMapper(),
     private val presenceVerifier: AndroidCleanProjectionPresenceVerifier =
-        AndroidCleanProjectionPresenceVerifier { _, _ -> emptySet() },
+        AndroidCleanProjectionPresenceVerifier { _, _, _ -> emptySet() },
 ) : AndroidBoundedProjectionCoordinator, AndroidScopedFailureProofSource {
     @Volatile override var lastFailureIsFullyScoped: Boolean = false
         private set
@@ -175,7 +176,10 @@ internal class RoomBoundedAndroidProjectionCoordinator(
         }
         var skipped = 0
         var everySkippedFailureRetained = true
-        val locallyCurrentIds = currentProjectionIds(context, page)
+        val (locallyCurrentIds, favorites) = database.withTransaction {
+            val observed = observedAndroidFavorites(database, context.account, page.map { it.canonicalContactId })
+            currentAndroidProjectionReceiptIds(database, context.account, context.providerEpoch, page, canonicalMapper, observed) to observed
+        }
         val detachedIds = page.filter {
             it.canonicalContactId in locallyCurrentIds &&
                 it.projectionState == AndroidProjectionWriteState.DETACHED.name
@@ -186,7 +190,7 @@ internal class RoomBoundedAndroidProjectionCoordinator(
         // Provider calls stay outside the Room transaction. The ordinary executor retains
         // all version/ownership guards if a copy is missing, dirty, deleted or rebound.
         val presentIds = if (presenceCandidates.isEmpty()) emptySet()
-            else presenceVerifier.present(context, presenceCandidates)
+            else presenceVerifier.present(context, presenceCandidates, favorites)
         val currentIds = detachedIds + presentIds.intersect(locallyCurrentIds)
         val retainedIssueIds = if (page.isEmpty()) emptySet() else database.androidContactIssueDao()
             .getForContactPage(context.account.value, page.map { it.canonicalContactId }, context.providerEpoch)

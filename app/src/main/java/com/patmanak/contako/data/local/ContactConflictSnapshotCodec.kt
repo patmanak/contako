@@ -25,7 +25,7 @@ internal object ContactConflictSnapshotCodec {
                 require(value.size <= MAX_ITEMS)
                 out.writeInt(value.size); value.toSortedMap().forEach { (k, v) -> text(k); text(v) }
             }
-            out.writeInt(1)
+            out.writeInt(2)
             text(contact.accountId); text(contact.id); text(contact.firstName); text(contact.lastName); text(contact.displayName)
             out.writeLong(contact.revision); out.writeLong(contact.updatedAtEpochMillis)
             text(contact.remoteContactId); text(contact.remoteVCardUid); text(contact.remoteVersion)
@@ -40,6 +40,7 @@ internal object ContactConflictSnapshotCodec {
                 out.writeInt(value.order); out.writeBoolean(value.isPrimary)
                 map(value.components); map(value.metadata); text(value.binaryReference); text(value.preservationKey)
             }
+            out.writeBoolean(contact.isFavorite)
         }
         return bytes.toByteArray().also { require(it.size <= MAX_BYTES) }
     }
@@ -58,7 +59,7 @@ internal object ContactConflictSnapshotCodec {
         fun map(): Map<String, String> = buildMap {
             repeat(count()) { val key = required(); require(!containsKey(key)); put(key, required()) }
         }
-        require(input.readInt() == 1)
+        val format = input.readInt().also { require(it in 1..2) }
         val account = required(); val id = required(); val first = required(); val last = required(); val display = required()
         val revision = input.readLong(); val updated = input.readLong()
         val remoteId = text(); val uid = text(); val version = text()
@@ -69,8 +70,12 @@ internal object ContactConflictSnapshotCodec {
             ContactValue(required(), ContactValueKind.valueOf(required()), required(), text(), input.readInt(),
                 input.readBoolean(), map(), map(), text(), text())
         }
+        val references = if (format == 1) legacyFavoriteReferences(envelope) else emptySet()
+        val favorite = if (format == 1) values.any { it.wasPreservedFavorite(references) }
+            else input.readUnsignedByte().also { require(it in 0..1) } == 1
+        val retained = if (references.isEmpty()) values else values.filterNot { it.wasPreservedFavorite(references) }
         require(input.available() == 0 && values.map { it.id }.distinct().size == values.size)
-        return CanonicalContact(account, id, first, last, display, values, revision, updated,
-            remoteId, uid, version, envelope, reasons, pending, conflict, deleted)
+        return CanonicalContact(account, id, first, last, display, retained, revision, updated,
+            remoteId, uid, version, envelope, reasons, pending, conflict, deleted, isFavorite = favorite)
     }
 }

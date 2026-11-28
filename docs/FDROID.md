@@ -56,7 +56,7 @@ visible to source scanning, and the AAR is still compiled from the locked Proton
 sources during `build`. The existing Gradle verification task MUST continue to
 check the AAR, POM and native source descriptors before application assembly.
 
-The recipe builds pinned Go 1.27.1 from F-Droid's
+The recipe for version code 32 builds pinned Go 1.27.1 from F-Droid's
 [Go srclib](https://gitlab.com/fdroid/fdroiddata/-/blob/master/srclibs/go.yml),
 then builds the locked Proton cryptography modules using NDK r27c, SDK 36 and
 JDK 21. The official build image supplies JDK 21 and Python 3; the recipe installs
@@ -73,6 +73,8 @@ sufficient. The native
 compilation runs in `build`, after source scanning, rather than `prebuild`.
 After bootstrapping Go, the recipe invokes the versioned
 [native builder](../app/native/golib/README.md) from the selected source commit.
+For a new version code, match both the Go srclib tag and the generated AAR
+directory to the native builder in that release's source commit.
 
 The official upstream AAR is downloaded with a fixed SHA-256 solely to compare
 the public Java API. Packaged JNI libraries MUST come from the source build.

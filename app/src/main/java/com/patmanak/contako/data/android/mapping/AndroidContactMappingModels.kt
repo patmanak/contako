@@ -135,9 +135,13 @@ internal data class AndroidContactRow(
 internal data class AndroidContactSnapshot(
     val canonicalContactId: String,
     val rows: List<AndroidContactRow>,
+    val isFavorite: Boolean = false,
+    /** Version-one receipts predate ownership of RawContacts.STARRED. */
+    val hasFavoriteObservation: Boolean = true,
 ) {
     init {
         require(canonicalContactId.isNotBlank())
+        require(hasFavoriteObservation || !isFavorite)
         require(rows.map { it.identity.canonicalValueId }.distinct().size == rows.size)
         require(rows.flatMap { row -> row.linkedCanonicalValueIds.values }.distinct().size ==
             rows.sumOf { it.linkedCanonicalValueIds.size })
@@ -175,7 +179,10 @@ internal data class AndroidProjectionPlan(
     val desired: AndroidContactSnapshot,
     val fingerprint: AndroidProjectionFingerprint,
     val operations: List<AndroidRowOperation>,
+    val observedFavorite: Boolean = desired.isFavorite,
 ) {
+    val favoriteChanged: Boolean get() = observedFavorite != desired.isFavorite
+
     override fun toString(): String =
         "AndroidProjectionPlan(REDACTED, operationCount=${operations.size})"
 }
@@ -185,8 +192,9 @@ internal data class AndroidCanonicalDelta(
     val observedFingerprint: AndroidProjectionFingerprint,
     val resultingCanonicalFingerprint: AndroidProjectionFingerprint,
     val changedValueIds: Set<String>,
+    val favoriteChanged: Boolean = false,
 ) {
-    val hasChanges: Boolean get() = changedValueIds.isNotEmpty()
+    val hasChanges: Boolean get() = changedValueIds.isNotEmpty() || favoriteChanged
 
     override fun toString(): String =
         "AndroidCanonicalDelta(REDACTED, changedValueCount=${changedValueIds.size})"

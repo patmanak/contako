@@ -243,6 +243,7 @@ dependencies {
     implementation(libs.androidx.compose.material.icons)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
+    implementation(libs.kotlinx.coroutines.android)
     implementation(libs.proton.account.domain)
     implementation(libs.proton.account.data)
     implementation(libs.proton.account.manager.domain)

@@ -24,6 +24,17 @@ import com.patmanak.contako.R
 import com.patmanak.contako.android.account.SignOutChoice
 import com.patmanak.contako.android.account.SignOutResult
 
+@Composable
+internal fun ProtectedStorageRecoveryScreen(onRetry: () -> Unit) {
+    Surface(Modifier.fillMaxSize()) {
+        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(stringResource(R.string.protected_storage_unavailable))
+            Button(onClick = onRetry) { Text(stringResource(R.string.sync_item_retry)) }
+        }
+    }
+}
+
 /** Cleanup recovery is not an authenticated READY state and never schedules a synchronization. */
 @Composable
 internal fun SignOutRecoveryScreen(state: AuthenticationUiState, onRetry: (SignOutChoice) -> Unit) {

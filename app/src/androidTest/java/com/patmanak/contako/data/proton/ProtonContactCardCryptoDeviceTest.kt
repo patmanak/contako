@@ -110,9 +110,9 @@ class ProtonContactCardCryptoDeviceTest {
             val limit = 10 * 1_024 * 1_024
             val exact = primary.compress("A".repeat(limit))
             requireNotNull(primary.provider().acquire(USER_ID)).use { holder ->
-                val text = decryptBoundedContactText(holder, exact, limit)
-                assertEquals(limit, text.length)
-                assertTrue(text.all { it == 'A' })
+                val read = decryptBoundedContactText(holder, exact, limit)
+                assertEquals(limit, read.rawByteCount)
+                assertTrue(read.text.length == limit && read.text.all { it == 'A' })
             }
             val excess = primary.compress("A".repeat(limit + 1))
             assertTrue(excess.toByteArray(Charsets.UTF_8).size < limit)
@@ -131,6 +131,29 @@ class ProtonContactCardCryptoDeviceTest {
             } catch (failure: ProtonHydrationMalformedResponse) {
                 assertEquals(com.patmanak.contako.data.gateway.GatewayContactHydrationCategory.PLAINTEXT_BOUNDS,
                     failure.category)
+            }
+        } finally { primary.close() }
+    }
+
+    @Test
+    fun aggregateBudgetIncludesAuthenticatedCrlfBytesFromEarlierCards() = runBlocking {
+        val primary = EphemeralKeyMaterial.create("aggregate-crlf")
+        try {
+            val original = PREPARED_CARD.encryptedPrivate.replace("\n", "\r\n")
+            val encrypted = ContactCard.Encrypted(primary.compress(original), null)
+            val clear = ContactCard.ClearText(PREPARED_CARD.clear)
+            val wirePlainBytes = original.toByteArray().size + clear.data.toByteArray().size
+            val decoded = ProtonCoreContactCardCrypto(primary.provider(), wirePlainBytes)
+                .decryptAndVerify(USER_ID, listOf(encrypted, clear))
+            assertEquals(PREPARED_CARD.encryptedPrivate, decoded.first().vCard)
+            for (cards in listOf(listOf(encrypted, clear), listOf(clear, encrypted))) {
+                try {
+                    ProtonCoreContactCardCrypto(primary.provider(), wirePlainBytes - 1).decryptAndVerify(USER_ID, cards)
+                    fail("AGGREGATE_RAW_BYTE_LIMIT_REQUIRED")
+                } catch (failure: ProtonHydrationMalformedResponse) {
+                    assertEquals(com.patmanak.contako.data.gateway.GatewayContactHydrationCategory.PLAINTEXT_BOUNDS,
+                        failure.category)
+                }
             }
         } finally { primary.close() }
     }

@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="contact_favorite">Preferito</string>
+    <string name="contact_not_favorite">Non tra i preferiti</string>
+    <string name="directory_favorites">Preferiti</string>
     <string name="sync_android_issues_title">Problemi con i contatti del telefono</string>
     <string name="sync_android_issues_body">Alcune modifiche non sono state scambiate con Android. I contatti interessati sono elencati sotto.</string>
     <string name="sync_android_read_failed">Impossibile leggere le modifiche del telefono. Restano salvate nei contatti Android.</string>
@@ -52,7 +55,10 @@
     <string name="auth_human_title">Verifica completa Proton</string>
     <string name="auth_human_webview_update">Aggiorna Android System WebView per completare la verifica Proton, poi torna e riprova ad accedere.</string>
     <string name="auth_human_unavailable">Contako non può aprire in modo sicuro questa sfida di verifica Proton nella costruzione corrente. L\'iscrizione si è fermata senza ignorare la richiesta.</string>
+    <string name="auth_restricted_title">Accesso bloccato da Proton</string>
+    <string name="auth_restricted_body">Controlla lo stato del tuo account sul sito di Proton.</string>
     <string name="auth_back_to_sign_in">Torna all\'accesso</string>
+    <string name="protected_storage_unavailable">Lo spazio di archiviazione protetto non è disponibile. Sblocca il dispositivo e riprova.</string>
     <string name="nav_contacts">Contatti</string>
     <string name="nav_groups">Gruppi</string>
     <string name="nav_sync">Sincronizzazione</string>
@@ -370,6 +376,7 @@
     <string name="about_license_summary">© 2026 Patmanak · GPL-3.0-or-later.\nContako utilizza Proton Core, AndroidX e altre librerie open source con le rispettive licenze. I nomi e i loghi Proton appartengono ai rispettivi proprietari.</string>
     <string name="about_license_details">Licenze e attribuzioni</string>
     <string name="error_stale_contact_edit">Questo contatto è stato modificato altrove. La bozza è conservata. Riapri il contatto prima di applicare le modifiche.</string>
+    <string name="error_stale_group_edit">Il gruppo è cambiato. Riaprilo prima di applicare le modifiche.</string>
     <string name="error_group_operation_unavailable">Proton non consente alcune operazioni sui gruppi per questo account. I contatti restano modificabili.</string>
     <string name="sync_alert_title">Avvisi di sincronizzazione</string>
     <string name="sync_alert_body">Apri Contako per esaminare un problema di sincronizzazione.</string>

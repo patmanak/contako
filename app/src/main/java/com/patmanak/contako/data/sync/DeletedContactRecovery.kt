@@ -306,7 +306,7 @@ internal class ProductionDeletedContactNativeCleanup(
         val route = AndroidProviderMimeRouter().route(observation.rawContact.rawContactId, observation.dataRows)
         val photoReceipt = database.androidGroupProjectionDao().getPhotoProjectionReceipt(row.accountId, row.contactId)
         if (!recoveryObservationMatchesContactBaseline(AndroidProviderAccountName(context.androidAccountName), row.contactId,
-                contactSnapshot, route.contactRows) { bytes, reference ->
+                contactSnapshot, route.contactRows, observation.rawContact.isFavorite) { bytes, reference ->
                 if (photoReceipt != null && photoReceipt.binaryReference == reference && photoReceipt.matchesPhoto(context, row.contactId, observation))
                     true
                 else CanonicalPhotoBinaryLoader.load(reference)?.contentEquals(bytes) == true
@@ -345,10 +345,11 @@ internal fun recoveryObservationMatchesContactBaseline(
     contactId: String,
     baseline: AndroidContactSnapshot,
     rows: ContactRows,
+    isFavorite: Boolean = false,
     photoMatches: (ByteArray, String) -> Boolean,
 ): Boolean = try {
     val baselineByLocator = baseline.rows.associateBy { it.identity.providerRowId }
-    if (baseline.canonicalContactId != contactId || baselineByLocator.size != baseline.rows.size ||
+    if (baseline.canonicalContactId != contactId || baseline.isFavorite != isFavorite || baselineByLocator.size != baseline.rows.size ||
         null in baselineByLocator.keys || rows.rows.size != baseline.rows.size) false
     else {
         val resolver = AndroidProviderIdentityResolver { claims ->
@@ -371,7 +372,7 @@ internal fun recoveryObservationMatchesContactBaseline(
         })
         val rawId = rows.rows.firstOrNull()?.rawContactId
         if (rawId == null) baseline.rows.isEmpty() else {
-            val observed = codec.decode(accountName, contactId, rawId, rows.rows)
+            val observed = codec.decode(accountName, contactId, rawId, rows.rows, isFavorite)
             val mapper = CanonicalAndroidContactMapper()
             mapper.fingerprint(observed) == mapper.fingerprint(baseline)
         }

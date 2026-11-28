@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="contact_favorite">Favorite</string>
+    <string name="contact_not_favorite">Not a favorite</string>
+    <string name="directory_favorites">Favorites</string>
     <string name="sync_android_issues_title">Phone contact problems</string>
     <string name="sync_android_issues_body">Some changes could not be exchanged with Android. The affected contacts are listed below.</string>
     <string name="sync_android_read_failed">Changes made on your phone could not be read. They remain saved in Android Contacts.</string>
@@ -52,7 +55,10 @@
     <string name="auth_human_title">Complete Proton verification</string>
     <string name="auth_human_webview_update">Update Android System WebView to complete Proton verification, then return and try signing in again.</string>
     <string name="auth_human_unavailable">Contako cannot safely open this Proton verification challenge in the current build. Sign-in has stopped without bypassing the request.</string>
+    <string name="auth_restricted_title">Sign-in blocked by Proton</string>
+    <string name="auth_restricted_body">Review your account status on the Proton website.</string>
     <string name="auth_back_to_sign_in">Back to sign in</string>
+    <string name="protected_storage_unavailable">Secure storage is unavailable. Unlock your device and retry.</string>
     <string name="nav_contacts">Contacts</string>
     <string name="nav_groups">Groups</string>
     <string name="nav_sync">Sync</string>
@@ -363,6 +369,7 @@
     <string name="about_license_summary">© 2026 Patmanak · GPL-3.0-or-later.\nContako uses Proton Core, AndroidX and other open-source libraries under their respective licenses. Proton names and logos belong to their owners.</string>
     <string name="about_license_details">Licenses and credits</string>
     <string name="error_stale_contact_edit">This contact changed elsewhere. Your draft is preserved. Reopen the contact before applying your changes again.</string>
+    <string name="error_stale_group_edit">This group changed elsewhere. Reopen it before applying your edits.</string>
     <string name="error_group_operation_unavailable">Proton does not currently allow some group operations for this account. Contact editing remains available.</string>
     <string name="sync_alert_title">Synchronization alerts</string>
     <string name="sync_alert_body">Open Contako to review a synchronization problem.</string>

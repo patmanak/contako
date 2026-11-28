@@ -118,7 +118,7 @@ A canonical contact requires:
 
 - a stable local identifier independent from Proton and Android identifiers;
 - optional Proton contact identifier and vCard UID;
-- structured and display names;
+- structured and display names, plus the favorite state;
 - typed, ordered, repeatable values where the source formats allow them;
 - photos and mutation intent;
 - Proton labels/groups, including per-email assignments;

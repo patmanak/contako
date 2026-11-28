@@ -5,7 +5,7 @@
   "dependencyDescriptors": [
     {
       "file": "app/build.gradle.kts",
-      "sha256": "5FBBDCA0B3EEBD9940B4049B065FB7285F43883C856764A3BB5B46FBD03A87F1"
+      "sha256": "DA1BEABF5D7F400D0A445586D409D295AF1F7491F357C11DD81E4DDBC879CC36"
     },
     {
       "file": "app/settings.gradle.kts",
@@ -13,11 +13,11 @@
     },
     {
       "file": "app/gradle.properties",
-      "sha256": "95EFE2614A091131E8557EE8E08B3DF508EE74345490CF9F813459C1F8C32ACF"
+      "sha256": "678C35A27EEDA302D6A960484179D118D08FB1EDF05C1B40745BC7AED6E88F03"
     },
     {
       "file": "app/gradle/libs.versions.toml",
-      "sha256": "A2BD1648BE0EB7ABB023B6043E3BEA4648292514CA0BB38C198BA38C0C7E8886"
+      "sha256": "3C44D319910AEDAC539386EE265F597A9C12329AE62B12CAFB018D21390F495C"
     },
     {
       "file": "app/gradle/wrapper/gradle-wrapper.properties",
@@ -25,15 +25,15 @@
     },
     {
       "file": "app/gradle/verification-metadata.xml",
-      "sha256": "F8E2AC4140F458F2D3E1F8981A97DA512BD397FEC34A6614FEFB8C9992FA88CC"
+      "sha256": "E6C57466C0793A3A6434D91A441A3FEBF9E0B524114D11AF7E53F2B930B5D894"
     },
     {
       "file": "app/native/golib/go.mod",
-      "sha256": "105109CE4A342ACFD180717FEA3A2BD6A9D3B9BF2BE898A63D9060AB207A5E74"
+      "sha256": "10F9B19D566E2EB3954151C86993B2C78940E2542162ACB4D2477B868DA10969"
     },
     {
       "file": "app/native/golib/go.sum",
-      "sha256": "2E6EC8297605F1CAEA038CE48D4DAA4420A4C279192FCB81C00A5D64CFFF3B81"
+      "sha256": "DA6DB67E908946B554CB0FA8FDEA55185C292307B10C68C01F68EF3550655F73"
     },
     {
       "file": "app/native/golib/dependencies.go",
@@ -41,19 +41,19 @@
     },
     {
       "file": "app/native/golib/build.ps1",
-      "sha256": "CF462414CD5132836330A73275923D4B93DB56C0E257F3FBE8F6F88DB8650A65"
+      "sha256": "1A06BEC4BC27D641DDBE3891127B330A4E57AE1CB9D83366CC4F761D878D5B84"
     },
     {
       "file": "app/native/golib/build.sh",
-      "sha256": "8D0639E93F8E3044455A85B4A0F2B09324286C0BF1C27ACC82A9E9DB38CCBFB5"
+      "sha256": "6B2DB21E7515B6F693BD199899BA3F6AFD33B3247D90CF3FF1F49A19EFC7BAA3"
     },
     {
       "file": "app/native/golib/package-aar.py",
-      "sha256": "9777F01A67DA24EFC53388BB8919F18F6ECC703CA5142D46C4CC97950111F999"
+      "sha256": "1B6158CAB9E69B4E5878964060B64D522AF783C8ACBD95D4D58CABF0E9847A4E"
     },
     {
       "file": "app/native/golib/golib.pom",
-      "sha256": "E120040D8C611DA5129E937280879AD6F56C9FE442406D4181EBE8D8FB1B5298"
+      "sha256": "6E341EC6E74AB314DE00361AC966727E8C96777678C2ED5E9BE372AD303F0C9B"
     }
   ],
   "artifactCount": 179,
@@ -105,12 +105,12 @@
   ],
   "artifacts": [
     {
-      "coordinates": "androidx.activity:activity-compose:1.12.4",
-      "fileName": "activity-compose-1.12.4.aar",
+      "coordinates": "androidx.activity:activity-compose:1.13.0",
+      "fileName": "activity-compose-1.13.0.aar",
       "extension": "aar",
       "classifier": "",
-      "size": 1098162,
-      "sha256": "C499B660A06DA6EE1B3F0F35753DFF3058DFD3C5871D6E5E3984D93AF31C4DDD",
+      "size": 144321,
+      "sha256": "2B5DA3033D4924E833868E140C3EDFC0C03208710B6B9FB2C9D9A47560BA55FA",
       "packaged": true,
       "licenses": [
         {
@@ -121,18 +121,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.activity:activity-compose:1.12.4",
-        "licenseSourcePomSha256": "32143979B8CF42473AD25CE42A3ED749EC900E039C65ADC6517E28019A3436C9",
+        "licenseSourceCoordinates": "androidx.activity:activity-compose:1.13.0",
+        "licenseSourcePomSha256": "CB6A8FF89FFB7F107F214050E9FB32B0D0B0F665D8DE7C9E4E2A4D5FEA9951E9",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.activity:activity-compose:1.12.4",
-            "sha256": "32143979B8CF42473AD25CE42A3ED749EC900E039C65ADC6517E28019A3436C9"
+            "coordinates": "androidx.activity:activity-compose:1.13.0",
+            "sha256": "CB6A8FF89FFB7F107F214050E9FB32B0D0B0F665D8DE7C9E4E2A4D5FEA9951E9"
           }
         ],
         "exactPomAttribution": {
           "name": "Activity Compose",
-          "url": "https://developer.android.com/jetpack/androidx/releases/activity#1.12.4",
+          "url": "https://developer.android.com/jetpack/androidx/releases/activity#1.13.0",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -161,12 +161,12 @@
       ]
     },
     {
-      "coordinates": "androidx.activity:activity-ktx:1.12.4",
-      "fileName": "activity-ktx-1.12.4.aar",
+      "coordinates": "androidx.activity:activity-ktx:1.13.0",
+      "fileName": "activity-ktx-1.13.0.aar",
       "extension": "aar",
       "classifier": "",
       "size": 5745,
-      "sha256": "DEF5E67999CDBADC86F5B2703738C6ED2A04D26BD30359EE2FEF98CA0BD47883",
+      "sha256": "B5541DC5F74E35389F1E9FDCA8B5770C49D2C1360DE16F398CE5C1E07A003244",
       "packaged": true,
       "licenses": [
         {
@@ -177,18 +177,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.activity:activity-ktx:1.12.4",
-        "licenseSourcePomSha256": "40BA55BFABB19BC558A119EC6ED3751A948D4D5A192EAECC5FE96B5E7B8D3BD5",
+        "licenseSourceCoordinates": "androidx.activity:activity-ktx:1.13.0",
+        "licenseSourcePomSha256": "79D63D7B13C43F92FAF63ADE9FC6A4AB45E8E42493DBAA138C7A736184A4C775",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.activity:activity-ktx:1.12.4",
-            "sha256": "40BA55BFABB19BC558A119EC6ED3751A948D4D5A192EAECC5FE96B5E7B8D3BD5"
+            "coordinates": "androidx.activity:activity-ktx:1.13.0",
+            "sha256": "79D63D7B13C43F92FAF63ADE9FC6A4AB45E8E42493DBAA138C7A736184A4C775"
           }
         ],
         "exactPomAttribution": {
           "name": "Activity Kotlin Extensions",
-          "url": "https://developer.android.com/jetpack/androidx/releases/activity#1.12.4",
+          "url": "https://developer.android.com/jetpack/androidx/releases/activity#1.13.0",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -217,12 +217,12 @@
       ]
     },
     {
-      "coordinates": "androidx.activity:activity:1.12.4",
-      "fileName": "activity-1.12.4.aar",
+      "coordinates": "androidx.activity:activity:1.13.0",
+      "fileName": "activity-1.13.0.aar",
       "extension": "aar",
       "classifier": "",
-      "size": 217709,
-      "sha256": "9919ACED580E70E45A79969BAF58A007CDF233117565320753CAD82181CEE8CA",
+      "size": 222940,
+      "sha256": "BD4F19A5F00EFFED0EECAD0A310B1F2169B9FC66236A3BA743A222EB77747EE1",
       "packaged": true,
       "licenses": [
         {
@@ -233,18 +233,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.activity:activity:1.12.4",
-        "licenseSourcePomSha256": "F4ADB17C4DF4F16C2BAB4F76C47405A8F7556DAEE8ED5F109601DC6C6C48C43F",
+        "licenseSourceCoordinates": "androidx.activity:activity:1.13.0",
+        "licenseSourcePomSha256": "A5C53E074754835D30621618616E783B5B71875C2E7988AB06082348152E314E",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.activity:activity:1.12.4",
-            "sha256": "F4ADB17C4DF4F16C2BAB4F76C47405A8F7556DAEE8ED5F109601DC6C6C48C43F"
+            "coordinates": "androidx.activity:activity:1.13.0",
+            "sha256": "A5C53E074754835D30621618616E783B5B71875C2E7988AB06082348152E314E"
           }
         ],
         "exactPomAttribution": {
           "name": "Activity",
-          "url": "https://developer.android.com/jetpack/androidx/releases/activity#1.12.4",
+          "url": "https://developer.android.com/jetpack/androidx/releases/activity#1.13.0",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -273,12 +273,12 @@
       ]
     },
     {
-      "coordinates": "androidx.activity:activity:1.12.4",
-      "fileName": "activity-1.12.4.aar",
+      "coordinates": "androidx.activity:activity:1.13.0",
+      "fileName": "activity-1.13.0.aar",
       "extension": "aar",
       "classifier": "",
-      "size": 217709,
-      "sha256": "9919ACED580E70E45A79969BAF58A007CDF233117565320753CAD82181CEE8CA",
+      "size": 222940,
+      "sha256": "BD4F19A5F00EFFED0EECAD0A310B1F2169B9FC66236A3BA743A222EB77747EE1",
       "packaged": true,
       "licenses": [
         {
@@ -289,18 +289,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.activity:activity:1.12.4",
-        "licenseSourcePomSha256": "F4ADB17C4DF4F16C2BAB4F76C47405A8F7556DAEE8ED5F109601DC6C6C48C43F",
+        "licenseSourceCoordinates": "androidx.activity:activity:1.13.0",
+        "licenseSourcePomSha256": "A5C53E074754835D30621618616E783B5B71875C2E7988AB06082348152E314E",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.activity:activity:1.12.4",
-            "sha256": "F4ADB17C4DF4F16C2BAB4F76C47405A8F7556DAEE8ED5F109601DC6C6C48C43F"
+            "coordinates": "androidx.activity:activity:1.13.0",
+            "sha256": "A5C53E074754835D30621618616E783B5B71875C2E7988AB06082348152E314E"
           }
         ],
         "exactPomAttribution": {
           "name": "Activity",
-          "url": "https://developer.android.com/jetpack/androidx/releases/activity#1.12.4",
+          "url": "https://developer.android.com/jetpack/androidx/releases/activity#1.13.0",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -759,12 +759,12 @@
       ]
     },
     {
-      "coordinates": "androidx.compose.animation:animation-android:1.10.4",
+      "coordinates": "androidx.compose.animation:animation-android:1.11.4",
       "fileName": "animation.aar",
       "extension": "aar",
       "classifier": "",
-      "size": 1524409,
-      "sha256": "215DA14C3E1ADA35D4C71177DC6AF1A2D50CC473CA4F126F152DEAE6CB0FC5B6",
+      "size": 618208,
+      "sha256": "4A9534AFA595551D97B991319055C73B76014A89CF43B811AA99102E2D6FFD73",
       "packaged": true,
       "licenses": [
         {
@@ -775,18 +775,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.compose.animation:animation-android:1.10.4",
-        "licenseSourcePomSha256": "2BB4467760798F40C914076806471FEAD760E85BD3281E90F450E36FAA6F68FD",
+        "licenseSourceCoordinates": "androidx.compose.animation:animation-android:1.11.4",
+        "licenseSourcePomSha256": "976AF152CB7B3E00FF882051828C62C4A87340E618AB2AE9EA422BC6E1B629B8",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.compose.animation:animation-android:1.10.4",
-            "sha256": "2BB4467760798F40C914076806471FEAD760E85BD3281E90F450E36FAA6F68FD"
+            "coordinates": "androidx.compose.animation:animation-android:1.11.4",
+            "sha256": "976AF152CB7B3E00FF882051828C62C4A87340E618AB2AE9EA422BC6E1B629B8"
           }
         ],
         "exactPomAttribution": {
           "name": "Compose Animation",
-          "url": "https://developer.android.com/jetpack/androidx/releases/compose-animation#1.10.4",
+          "url": "https://developer.android.com/jetpack/androidx/releases/compose-animation#1.11.4",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -815,12 +815,12 @@
       ]
     },
     {
-      "coordinates": "androidx.compose.animation:animation-core-android:1.10.4",
+      "coordinates": "androidx.compose.animation:animation-core-android:1.11.4",
       "fileName": "animation-core.aar",
       "extension": "aar",
       "classifier": "",
-      "size": 1369853,
-      "sha256": "05EE8844CCA8C8E77FE6A3809472326270A1247B48A4CED590635C928CF80A83",
+      "size": 420868,
+      "sha256": "66D489454BFCB1230B60AE33C3C1C6C756358CE0BA3CA96C98CDA9430C67E21F",
       "packaged": true,
       "licenses": [
         {
@@ -831,18 +831,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.compose.animation:animation-core-android:1.10.4",
-        "licenseSourcePomSha256": "E492FE93242D060E9BE27662D061ADC69FD333DB43A88267756A10F9025B9E50",
+        "licenseSourceCoordinates": "androidx.compose.animation:animation-core-android:1.11.4",
+        "licenseSourcePomSha256": "8B66644BD0009EE38F9A68FAB48CEFCA9380D1476A1F8BB9EA77649DCBDDA12B",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.compose.animation:animation-core-android:1.10.4",
-            "sha256": "E492FE93242D060E9BE27662D061ADC69FD333DB43A88267756A10F9025B9E50"
+            "coordinates": "androidx.compose.animation:animation-core-android:1.11.4",
+            "sha256": "8B66644BD0009EE38F9A68FAB48CEFCA9380D1476A1F8BB9EA77649DCBDDA12B"
           }
         ],
         "exactPomAttribution": {
           "name": "Compose Animation Core",
-          "url": "https://developer.android.com/jetpack/androidx/releases/compose-animation#1.10.4",
+          "url": "https://developer.android.com/jetpack/androidx/releases/compose-animation#1.11.4",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -871,12 +871,12 @@
       ]
     },
     {
-      "coordinates": "androidx.compose.foundation:foundation-android:1.10.4",
+      "coordinates": "androidx.compose.foundation:foundation-android:1.11.4",
       "fileName": "foundation.aar",
       "extension": "aar",
       "classifier": "",
-      "size": 4948956,
-      "sha256": "184C45FF50559AF0B00ABFD5B5C0224FD0CF25B55C6098A8874BF4B1FB5F9C33",
+      "size": 4234237,
+      "sha256": "A6AAC6BE46B7756982436B11118D3E630F9A1845E167BF821AE6986EF2C45895",
       "packaged": true,
       "licenses": [
         {
@@ -887,18 +887,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.compose.foundation:foundation-android:1.10.4",
-        "licenseSourcePomSha256": "3D721C00BAA27094147A2E03A99AFDF5FC01AF30B59E508961D58C8A07251695",
+        "licenseSourceCoordinates": "androidx.compose.foundation:foundation-android:1.11.4",
+        "licenseSourcePomSha256": "5FDA28F05A6D02246245D7593330BFCC20BAF50DEB33B3569136953CF8DA940B",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.compose.foundation:foundation-android:1.10.4",
-            "sha256": "3D721C00BAA27094147A2E03A99AFDF5FC01AF30B59E508961D58C8A07251695"
+            "coordinates": "androidx.compose.foundation:foundation-android:1.11.4",
+            "sha256": "5FDA28F05A6D02246245D7593330BFCC20BAF50DEB33B3569136953CF8DA940B"
           }
         ],
         "exactPomAttribution": {
           "name": "Compose Foundation",
-          "url": "https://developer.android.com/jetpack/androidx/releases/compose-foundation#1.10.4",
+          "url": "https://developer.android.com/jetpack/androidx/releases/compose-foundation#1.11.4",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -927,12 +927,12 @@
       ]
     },
     {
-      "coordinates": "androidx.compose.foundation:foundation-layout-android:1.10.4",
+      "coordinates": "androidx.compose.foundation:foundation-layout-android:1.11.4",
       "fileName": "foundation-layout.aar",
       "extension": "aar",
       "classifier": "",
-      "size": 546455,
-      "sha256": "DBD371F7D041BFD89C55CE5A5DD6D7C60DA9641009D2B3E794DD9B5E4F772881",
+      "size": 681902,
+      "sha256": "23FF32F548DECCF48D1E2094A868B08ED738A01DE1D65940D68633BCDD04BF33",
       "packaged": true,
       "licenses": [
         {
@@ -943,18 +943,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.compose.foundation:foundation-layout-android:1.10.4",
-        "licenseSourcePomSha256": "356BFC8A50ACCD1B7EA014FF506B9B749271CD5EFFE916B6F74793CF85946787",
+        "licenseSourceCoordinates": "androidx.compose.foundation:foundation-layout-android:1.11.4",
+        "licenseSourcePomSha256": "F43092463EB3F24328F45851ED36992981917868AA1ED1251CFFF6839ECF5A59",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.compose.foundation:foundation-layout-android:1.10.4",
-            "sha256": "356BFC8A50ACCD1B7EA014FF506B9B749271CD5EFFE916B6F74793CF85946787"
+            "coordinates": "androidx.compose.foundation:foundation-layout-android:1.11.4",
+            "sha256": "F43092463EB3F24328F45851ED36992981917868AA1ED1251CFFF6839ECF5A59"
           }
         ],
         "exactPomAttribution": {
           "name": "Compose Layouts",
-          "url": "https://developer.android.com/jetpack/androidx/releases/compose-foundation#1.10.4",
+          "url": "https://developer.android.com/jetpack/androidx/releases/compose-foundation#1.11.4",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -1089,12 +1089,12 @@
       "embeddedLegalEntries": []
     },
     {
-      "coordinates": "androidx.compose.material:material-ripple-android:1.10.4",
+      "coordinates": "androidx.compose.material:material-ripple-android:1.11.4",
       "fileName": "material-ripple.aar",
       "extension": "aar",
       "classifier": "",
-      "size": 96259,
-      "sha256": "35D721595659B108A10D773E62EF409074AE2B08CFE62A73F30576B5ABC2ED68",
+      "size": 93870,
+      "sha256": "38BD10DB57FFD6F82FC6F32443E379FB640AE93E138BDD31DAEA0D584441B10E",
       "packaged": true,
       "licenses": [
         {
@@ -1105,18 +1105,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.compose.material:material-ripple-android:1.10.4",
-        "licenseSourcePomSha256": "ECF59B35C96A2F7A86C480C6EC2DF395E089598456043EF80293ACC3712C0669",
+        "licenseSourceCoordinates": "androidx.compose.material:material-ripple-android:1.11.4",
+        "licenseSourcePomSha256": "B53B26EF8D1A8B6A9765C8FBB77F7E07ACFB4415ACA04A989E693D0C264575E6",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.compose.material:material-ripple-android:1.10.4",
-            "sha256": "ECF59B35C96A2F7A86C480C6EC2DF395E089598456043EF80293ACC3712C0669"
+            "coordinates": "androidx.compose.material:material-ripple-android:1.11.4",
+            "sha256": "B53B26EF8D1A8B6A9765C8FBB77F7E07ACFB4415ACA04A989E693D0C264575E6"
           }
         ],
         "exactPomAttribution": {
           "name": "Compose Material Ripple",
-          "url": "https://developer.android.com/jetpack/androidx/releases/compose-material#1.10.4",
+          "url": "https://developer.android.com/jetpack/androidx/releases/compose-material#1.11.4",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -1145,12 +1145,12 @@
       ]
     },
     {
-      "coordinates": "androidx.compose.runtime:runtime-android:1.10.4",
+      "coordinates": "androidx.compose.runtime:runtime-android:1.11.4",
       "fileName": "runtime.aar",
       "extension": "aar",
       "classifier": "",
-      "size": 2495395,
-      "sha256": "14A0EC47C992112CACE7F7C2A93D8BD9B800FE20F71CAE18A32DDEFF9D86A8A2",
+      "size": 1989355,
+      "sha256": "18FD863F42C06100A046DBC2E04F420DB0C1B5196D2B63A9006EE8464C69738D",
       "packaged": true,
       "licenses": [
         {
@@ -1161,18 +1161,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.compose.runtime:runtime-android:1.10.4",
-        "licenseSourcePomSha256": "9AB3DBBA829AD53A7457162A7B7A87ACE427DD946FF9B3F223150F1D4A9630C2",
+        "licenseSourceCoordinates": "androidx.compose.runtime:runtime-android:1.11.4",
+        "licenseSourcePomSha256": "0E8DEF7090BAD1DBAB9E11F0FB13F15AAA0A419C86640B82032F8DFBD9F768CC",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.compose.runtime:runtime-android:1.10.4",
-            "sha256": "9AB3DBBA829AD53A7457162A7B7A87ACE427DD946FF9B3F223150F1D4A9630C2"
+            "coordinates": "androidx.compose.runtime:runtime-android:1.11.4",
+            "sha256": "0E8DEF7090BAD1DBAB9E11F0FB13F15AAA0A419C86640B82032F8DFBD9F768CC"
           }
         ],
         "exactPomAttribution": {
           "name": "Compose Runtime",
-          "url": "https://developer.android.com/jetpack/androidx/releases/compose-runtime#1.10.4",
+          "url": "https://developer.android.com/jetpack/androidx/releases/compose-runtime#1.11.4",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -1201,12 +1201,12 @@
       ]
     },
     {
-      "coordinates": "androidx.compose.runtime:runtime-annotation-android:1.10.4",
+      "coordinates": "androidx.compose.runtime:runtime-annotation-android:1.11.4",
       "fileName": "runtime-annotation.aar",
       "extension": "aar",
       "classifier": "",
-      "size": 9060,
-      "sha256": "4880671232D48CA5CFE730717E3E78837624E503403BD4433D91581DB4E5C253",
+      "size": 8883,
+      "sha256": "EA7CC60386F10FE5B33F57F366C294859C1F860CBFA77B437A11F1F0AC7BC4FD",
       "packaged": true,
       "licenses": [
         {
@@ -1217,18 +1217,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.compose.runtime:runtime-annotation-android:1.10.4",
-        "licenseSourcePomSha256": "727E8B1AA7D3D2C0B5B03BEF5476B478398B2CBF597D88B1AF1BF318039566F5",
+        "licenseSourceCoordinates": "androidx.compose.runtime:runtime-annotation-android:1.11.4",
+        "licenseSourcePomSha256": "6FA20BB1F669C2FB839A575F84513F4645AD424EE57F45E424A9D58872A477AF",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.compose.runtime:runtime-annotation-android:1.10.4",
-            "sha256": "727E8B1AA7D3D2C0B5B03BEF5476B478398B2CBF597D88B1AF1BF318039566F5"
+            "coordinates": "androidx.compose.runtime:runtime-annotation-android:1.11.4",
+            "sha256": "6FA20BB1F669C2FB839A575F84513F4645AD424EE57F45E424A9D58872A477AF"
           }
         ],
         "exactPomAttribution": {
           "name": "Compose Runtime Annotation",
-          "url": "https://developer.android.com/jetpack/androidx/releases/compose-runtime#1.10.4",
+          "url": "https://developer.android.com/jetpack/androidx/releases/compose-runtime#1.11.4",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -1257,12 +1257,12 @@
       ]
     },
     {
-      "coordinates": "androidx.compose.runtime:runtime-retain-android:1.10.4",
+      "coordinates": "androidx.compose.runtime:runtime-retain-android:1.11.4",
       "fileName": "runtime-retain.aar",
       "extension": "aar",
       "classifier": "",
-      "size": 1061098,
-      "sha256": "59AB12402C50581B8B34DA40F70009584D2BEACDBE78B547B4F1C91938F6FAD9",
+      "size": 106873,
+      "sha256": "48D960544C81E82B674E86E04EAD25EEB5D05A54948B6B2CA8690CC94067E600",
       "packaged": true,
       "licenses": [
         {
@@ -1273,18 +1273,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.compose.runtime:runtime-retain-android:1.10.4",
-        "licenseSourcePomSha256": "F3B3A53322B00F39146D4B877B5B2D8880599D9149F9C16E62D3690EED55834C",
+        "licenseSourceCoordinates": "androidx.compose.runtime:runtime-retain-android:1.11.4",
+        "licenseSourcePomSha256": "699B994558C49687851AEF960E0360B9AD0FFF0C84FB43F118F825423002FD85",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.compose.runtime:runtime-retain-android:1.10.4",
-            "sha256": "F3B3A53322B00F39146D4B877B5B2D8880599D9149F9C16E62D3690EED55834C"
+            "coordinates": "androidx.compose.runtime:runtime-retain-android:1.11.4",
+            "sha256": "699B994558C49687851AEF960E0360B9AD0FFF0C84FB43F118F825423002FD85"
           }
         ],
         "exactPomAttribution": {
           "name": "Compose Runtime Retain",
-          "url": "https://developer.android.com/jetpack/androidx/releases/compose-runtime#1.10.4",
+          "url": "https://developer.android.com/jetpack/androidx/releases/compose-runtime#1.11.4",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -1313,12 +1313,12 @@
       ]
     },
     {
-      "coordinates": "androidx.compose.runtime:runtime-saveable-android:1.10.4",
+      "coordinates": "androidx.compose.runtime:runtime-saveable-android:1.11.4",
       "fileName": "runtime-saveable.aar",
       "extension": "aar",
       "classifier": "",
-      "size": 1058083,
-      "sha256": "FF0862C0A626C1DE8524B83BD9EE81EE8AAD9B24EDEAB5A56711BA658E8433BD",
+      "size": 103642,
+      "sha256": "75ACD64C040FC768DD38B6F40C2E46DE0DEE13CD1F828E4C3480DD7745C737C1",
       "packaged": true,
       "licenses": [
         {
@@ -1329,18 +1329,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.compose.runtime:runtime-saveable-android:1.10.4",
-        "licenseSourcePomSha256": "2930BECA773D861F6D0EE4621003677C17ABEDEEDB7985FAB83A354CB536047E",
+        "licenseSourceCoordinates": "androidx.compose.runtime:runtime-saveable-android:1.11.4",
+        "licenseSourcePomSha256": "1EF6C40E7B493E7E6FC6AE6CBC0645AD5C527409AB2C680DF048020D511F131B",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.compose.runtime:runtime-saveable-android:1.10.4",
-            "sha256": "2930BECA773D861F6D0EE4621003677C17ABEDEEDB7985FAB83A354CB536047E"
+            "coordinates": "androidx.compose.runtime:runtime-saveable-android:1.11.4",
+            "sha256": "1EF6C40E7B493E7E6FC6AE6CBC0645AD5C527409AB2C680DF048020D511F131B"
           }
         ],
         "exactPomAttribution": {
           "name": "Compose Saveable",
-          "url": "https://developer.android.com/jetpack/androidx/releases/compose-runtime#1.10.4",
+          "url": "https://developer.android.com/jetpack/androidx/releases/compose-runtime#1.11.4",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -1369,12 +1369,12 @@
       ]
     },
     {
-      "coordinates": "androidx.compose.ui:ui-android:1.10.4",
+      "coordinates": "androidx.compose.ui:ui-android:1.11.4",
       "fileName": "ui.aar",
       "extension": "aar",
       "classifier": "",
-      "size": 5760687,
-      "sha256": "B860014180D5CABAA0656E9379B1445CF794ED5A8724457D442E816279A2694F",
+      "size": 4331972,
+      "sha256": "893C3B0A4F90631BBD8CC053A0271E51C525B427B900CC10C6F1A4B3C89E3041",
       "packaged": true,
       "licenses": [
         {
@@ -1385,18 +1385,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.compose.ui:ui-android:1.10.4",
-        "licenseSourcePomSha256": "7E7988875BF9BFD791F639FFEE851B1EDC8F690D415395FB9C2A11F284538C04",
+        "licenseSourceCoordinates": "androidx.compose.ui:ui-android:1.11.4",
+        "licenseSourcePomSha256": "65A05BD567F25050A4DA975593D30BE6A84478F37B3BE78D3775F0D735443759",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.compose.ui:ui-android:1.10.4",
-            "sha256": "7E7988875BF9BFD791F639FFEE851B1EDC8F690D415395FB9C2A11F284538C04"
+            "coordinates": "androidx.compose.ui:ui-android:1.11.4",
+            "sha256": "65A05BD567F25050A4DA975593D30BE6A84478F37B3BE78D3775F0D735443759"
           }
         ],
         "exactPomAttribution": {
           "name": "Compose UI",
-          "url": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.10.4",
+          "url": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.11.4",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -1425,12 +1425,12 @@
       ]
     },
     {
-      "coordinates": "androidx.compose.ui:ui-geometry-android:1.10.4",
+      "coordinates": "androidx.compose.ui:ui-geometry-android:1.11.4",
       "fileName": "ui-geometry.aar",
       "extension": "aar",
       "classifier": "",
-      "size": 59772,
-      "sha256": "AD1C76C7FD6B2964D28AC45862C1E13951AA35114CDA1C4EAB63BD3CE69B44D8",
+      "size": 59122,
+      "sha256": "393066ECD102F8CD60E585367DD7BC1C5D2D3ECC3ED82A43AAB0668E5CE85285",
       "packaged": true,
       "licenses": [
         {
@@ -1441,18 +1441,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.compose.ui:ui-geometry-android:1.10.4",
-        "licenseSourcePomSha256": "0DE759F1EE5CEEAF6EB9A2D6D20879E723D409E0E9A7432F30B3E62C99587360",
+        "licenseSourceCoordinates": "androidx.compose.ui:ui-geometry-android:1.11.4",
+        "licenseSourcePomSha256": "8B7843327FF4ABB661B52A38F9ECC8D895558B06C668C830D2071A8141A73D5A",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.compose.ui:ui-geometry-android:1.10.4",
-            "sha256": "0DE759F1EE5CEEAF6EB9A2D6D20879E723D409E0E9A7432F30B3E62C99587360"
+            "coordinates": "androidx.compose.ui:ui-geometry-android:1.11.4",
+            "sha256": "8B7843327FF4ABB661B52A38F9ECC8D895558B06C668C830D2071A8141A73D5A"
           }
         ],
         "exactPomAttribution": {
           "name": "Compose Geometry",
-          "url": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.10.4",
+          "url": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.11.4",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -1481,12 +1481,12 @@
       ]
     },
     {
-      "coordinates": "androidx.compose.ui:ui-graphics-android:1.10.4",
+      "coordinates": "androidx.compose.ui:ui-graphics-android:1.11.4",
       "fileName": "ui-graphics.aar",
       "extension": "aar",
       "classifier": "",
-      "size": 1695013,
-      "sha256": "D47FB0D1CAA62106481948A5AF7BA0466F9FA92DB3167B8C33CCA9543B7F09FA",
+      "size": 738360,
+      "sha256": "4CCAF8E169C158F74C15A1377A28D62197F8CA209DB1A997A81A54624F5DB306",
       "packaged": true,
       "licenses": [
         {
@@ -1497,18 +1497,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.compose.ui:ui-graphics-android:1.10.4",
-        "licenseSourcePomSha256": "9994AA39CD800E10F8D0F62FC6F537B03D2ED694592DDE7BB3E7DB4FD4478606",
+        "licenseSourceCoordinates": "androidx.compose.ui:ui-graphics-android:1.11.4",
+        "licenseSourcePomSha256": "814782D56815D582557F6E9DEDCF42B455F8CDD2EF2B25246C0374D7FB949213",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.compose.ui:ui-graphics-android:1.10.4",
-            "sha256": "9994AA39CD800E10F8D0F62FC6F537B03D2ED694592DDE7BB3E7DB4FD4478606"
+            "coordinates": "androidx.compose.ui:ui-graphics-android:1.11.4",
+            "sha256": "814782D56815D582557F6E9DEDCF42B455F8CDD2EF2B25246C0374D7FB949213"
           }
         ],
         "exactPomAttribution": {
           "name": "Compose Graphics",
-          "url": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.10.4",
+          "url": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.11.4",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -1537,12 +1537,12 @@
       ]
     },
     {
-      "coordinates": "androidx.compose.ui:ui-text-android:1.10.4",
+      "coordinates": "androidx.compose.ui:ui-text-android:1.11.4",
       "fileName": "ui-text.aar",
       "extension": "aar",
       "classifier": "",
-      "size": 821593,
-      "sha256": "39C6A93A3D4CF18AB255E93AE29FED6D5672E81D30795C3DBB812FC00E670577",
+      "size": 817343,
+      "sha256": "01284212ABB9AB6BBA5DE336ADBE392888BBA53711D8293C6713F5C2B56313FD",
       "packaged": true,
       "licenses": [
         {
@@ -1553,18 +1553,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.compose.ui:ui-text-android:1.10.4",
-        "licenseSourcePomSha256": "AB11F8DD0591DAFEC593964880B54772BCF04F37406F0871C6A2CCE8451C5A69",
+        "licenseSourceCoordinates": "androidx.compose.ui:ui-text-android:1.11.4",
+        "licenseSourcePomSha256": "30E09E81F93F66D7DFB7771333F235ECF178B478974F09035CF2D4054CAC08B8",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.compose.ui:ui-text-android:1.10.4",
-            "sha256": "AB11F8DD0591DAFEC593964880B54772BCF04F37406F0871C6A2CCE8451C5A69"
+            "coordinates": "androidx.compose.ui:ui-text-android:1.11.4",
+            "sha256": "30E09E81F93F66D7DFB7771333F235ECF178B478974F09035CF2D4054CAC08B8"
           }
         ],
         "exactPomAttribution": {
           "name": "Compose UI Text",
-          "url": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.10.4",
+          "url": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.11.4",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -1593,12 +1593,12 @@
       ]
     },
     {
-      "coordinates": "androidx.compose.ui:ui-tooling-preview-android:1.10.4",
+      "coordinates": "androidx.compose.ui:ui-tooling-preview-android:1.11.4",
       "fileName": "ui-tooling-preview.aar",
       "extension": "aar",
       "classifier": "",
-      "size": 22131,
-      "sha256": "C372E41B9D38B78AE3673D6EF7A95F280F2AB05203A703B2193C83062DEA60DD",
+      "size": 23175,
+      "sha256": "86124401724B7E188B09AF7F6B5CDE5B215A3A273F3D7D6F8A15F898B5803793",
       "packaged": true,
       "licenses": [
         {
@@ -1609,18 +1609,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.compose.ui:ui-tooling-preview-android:1.10.4",
-        "licenseSourcePomSha256": "58639530878EE963C6F37DC1304648F0EC899FD083A3E6EA726AF5C3977805B7",
+        "licenseSourceCoordinates": "androidx.compose.ui:ui-tooling-preview-android:1.11.4",
+        "licenseSourcePomSha256": "C5EEF9815EC288C46F39D6B2C3DDBE7440E7A6FF3AF321CABAEC6B6A727C1E63",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.compose.ui:ui-tooling-preview-android:1.10.4",
-            "sha256": "58639530878EE963C6F37DC1304648F0EC899FD083A3E6EA726AF5C3977805B7"
+            "coordinates": "androidx.compose.ui:ui-tooling-preview-android:1.11.4",
+            "sha256": "C5EEF9815EC288C46F39D6B2C3DDBE7440E7A6FF3AF321CABAEC6B6A727C1E63"
           }
         ],
         "exactPomAttribution": {
           "name": "Compose UI Preview Tooling",
-          "url": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.10.4",
+          "url": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.11.4",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -1649,12 +1649,12 @@
       ]
     },
     {
-      "coordinates": "androidx.compose.ui:ui-unit-android:1.10.4",
+      "coordinates": "androidx.compose.ui:ui-unit-android:1.11.4",
       "fileName": "ui-unit.aar",
       "extension": "aar",
       "classifier": "",
-      "size": 100767,
-      "sha256": "8571829FD05919B8415750E1028DD2B95C2AD7A07421286917268DE06E2D55F4",
+      "size": 99724,
+      "sha256": "8B778AFA16102B89DA672C3324566E66BBF90E29A2FC7ACDC1DB1595D976933F",
       "packaged": true,
       "licenses": [
         {
@@ -1665,18 +1665,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.compose.ui:ui-unit-android:1.10.4",
-        "licenseSourcePomSha256": "D18E96F5E6BC6884DF98ABD192E063D6C7F8B79DED431BFB209C9ABCD082CABC",
+        "licenseSourceCoordinates": "androidx.compose.ui:ui-unit-android:1.11.4",
+        "licenseSourcePomSha256": "5B20B0C733C5DD4D6C36D0FDC7B03D28989B5BBF228D8F69A49381C7B8C803AF",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.compose.ui:ui-unit-android:1.10.4",
-            "sha256": "D18E96F5E6BC6884DF98ABD192E063D6C7F8B79DED431BFB209C9ABCD082CABC"
+            "coordinates": "androidx.compose.ui:ui-unit-android:1.11.4",
+            "sha256": "5B20B0C733C5DD4D6C36D0FDC7B03D28989B5BBF228D8F69A49381C7B8C803AF"
           }
         ],
         "exactPomAttribution": {
           "name": "Compose Unit",
-          "url": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.10.4",
+          "url": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.11.4",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -1705,12 +1705,12 @@
       ]
     },
     {
-      "coordinates": "androidx.compose.ui:ui-util-android:1.10.4",
+      "coordinates": "androidx.compose.ui:ui-util-android:1.11.4",
       "fileName": "ui-util.aar",
       "extension": "aar",
       "classifier": "",
-      "size": 22302,
-      "sha256": "8098BCA31A4A9B125C46666926F8F095E60306E2463A4B0883454325BEE3461A",
+      "size": 22863,
+      "sha256": "D6CA2AAED3F71455988B2D7BCC708D7811640309E12F0482598F9D318D1EFA45",
       "packaged": true,
       "licenses": [
         {
@@ -1721,18 +1721,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.compose.ui:ui-util-android:1.10.4",
-        "licenseSourcePomSha256": "46F1D951C5A3753A6C7FDF419C99C0E7100FE34B130120C7A10E39FDE7410ADB",
+        "licenseSourceCoordinates": "androidx.compose.ui:ui-util-android:1.11.4",
+        "licenseSourcePomSha256": "A1738A465D06B81738CA02C925E1775169C01BEE589BAB71469AC57ECC5C6674",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.compose.ui:ui-util-android:1.10.4",
-            "sha256": "46F1D951C5A3753A6C7FDF419C99C0E7100FE34B130120C7A10E39FDE7410ADB"
+            "coordinates": "androidx.compose.ui:ui-util-android:1.11.4",
+            "sha256": "A1738A465D06B81738CA02C925E1775169C01BEE589BAB71469AC57ECC5C6674"
           }
         ],
         "exactPomAttribution": {
           "name": "Compose Util",
-          "url": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.10.4",
+          "url": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.11.4",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -1811,12 +1811,12 @@
       "embeddedLegalEntries": []
     },
     {
-      "coordinates": "androidx.core:core-ktx:1.17.0",
-      "fileName": "core-ktx-1.17.0.aar",
+      "coordinates": "androidx.core:core-ktx:1.18.0",
+      "fileName": "core-ktx-1.18.0.aar",
       "extension": "aar",
       "classifier": "",
-      "size": 172506,
-      "sha256": "4D23190B8623B8ABB3C5247A0A7727ECA347062D026335C427A09E82711B15F8",
+      "size": 184113,
+      "sha256": "C7C511E3DF838FCBCB61ACE36944DE6BB7C10EB597BE546974F001119939C85D",
       "packaged": true,
       "licenses": [
         {
@@ -1827,18 +1827,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.core:core-ktx:1.17.0",
-        "licenseSourcePomSha256": "0233D8D0A2CE8FF383502C8C64A42FC1673016402C923795465B6444EACD9939",
+        "licenseSourceCoordinates": "androidx.core:core-ktx:1.18.0",
+        "licenseSourcePomSha256": "3A5E0009E06517627756B9203D9A8F055FDA87B215A17B775BAE568697854196",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.core:core-ktx:1.17.0",
-            "sha256": "0233D8D0A2CE8FF383502C8C64A42FC1673016402C923795465B6444EACD9939"
+            "coordinates": "androidx.core:core-ktx:1.18.0",
+            "sha256": "3A5E0009E06517627756B9203D9A8F055FDA87B215A17B775BAE568697854196"
           }
         ],
         "exactPomAttribution": {
           "name": "Core Kotlin Extensions",
-          "url": "https://developer.android.com/jetpack/androidx/releases/core#1.17.0",
+          "url": "https://developer.android.com/jetpack/androidx/releases/core#1.18.0",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -1923,12 +1923,12 @@
       ]
     },
     {
-      "coordinates": "androidx.core:core:1.17.0",
-      "fileName": "core-1.17.0.aar",
+      "coordinates": "androidx.core:core:1.18.0",
+      "fileName": "core-1.18.0.aar",
       "extension": "aar",
       "classifier": "",
-      "size": 1409473,
-      "sha256": "E1BD22BBCF5CEE3A992DEDB7D2D3C3B31C9F761C01E56D00EA443C8AAA981182",
+      "size": 1364590,
+      "sha256": "311D83AC67D394076EC21D12ED2D10A44B59CB2929B7DCE00E5A90A93842E37D",
       "packaged": true,
       "licenses": [
         {
@@ -1939,18 +1939,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.core:core:1.17.0",
-        "licenseSourcePomSha256": "8B63B18FF4E3474EF1E9428ED022D7994E9E69ADFCDAEE7E59C7E52DC3CF75B0",
+        "licenseSourceCoordinates": "androidx.core:core:1.18.0",
+        "licenseSourcePomSha256": "57D644EBB37D309AD959D740157D8E8424E273B9C672842E4F4C758EDC6D30E7",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.core:core:1.17.0",
-            "sha256": "8B63B18FF4E3474EF1E9428ED022D7994E9E69ADFCDAEE7E59C7E52DC3CF75B0"
+            "coordinates": "androidx.core:core:1.18.0",
+            "sha256": "57D644EBB37D309AD959D740157D8E8424E273B9C672842E4F4C758EDC6D30E7"
           }
         ],
         "exactPomAttribution": {
           "name": "Core",
-          "url": "https://developer.android.com/jetpack/androidx/releases/core#1.17.0",
+          "url": "https://developer.android.com/jetpack/androidx/releases/core#1.18.0",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -1979,12 +1979,12 @@
       ]
     },
     {
-      "coordinates": "androidx.core:core:1.17.0",
-      "fileName": "core-1.17.0.aar",
+      "coordinates": "androidx.core:core:1.18.0",
+      "fileName": "core-1.18.0.aar",
       "extension": "aar",
       "classifier": "",
-      "size": 1409473,
-      "sha256": "E1BD22BBCF5CEE3A992DEDB7D2D3C3B31C9F761C01E56D00EA443C8AAA981182",
+      "size": 1364590,
+      "sha256": "311D83AC67D394076EC21D12ED2D10A44B59CB2929B7DCE00E5A90A93842E37D",
       "packaged": true,
       "licenses": [
         {
@@ -1995,18 +1995,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.core:core:1.17.0",
-        "licenseSourcePomSha256": "8B63B18FF4E3474EF1E9428ED022D7994E9E69ADFCDAEE7E59C7E52DC3CF75B0",
+        "licenseSourceCoordinates": "androidx.core:core:1.18.0",
+        "licenseSourcePomSha256": "57D644EBB37D309AD959D740157D8E8424E273B9C672842E4F4C758EDC6D30E7",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.core:core:1.17.0",
-            "sha256": "8B63B18FF4E3474EF1E9428ED022D7994E9E69ADFCDAEE7E59C7E52DC3CF75B0"
+            "coordinates": "androidx.core:core:1.18.0",
+            "sha256": "57D644EBB37D309AD959D740157D8E8424E273B9C672842E4F4C758EDC6D30E7"
           }
         ],
         "exactPomAttribution": {
           "name": "Core",
-          "url": "https://developer.android.com/jetpack/androidx/releases/core#1.17.0",
+          "url": "https://developer.android.com/jetpack/androidx/releases/core#1.18.0",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -3787,12 +3787,12 @@
       "embeddedLegalEntries": []
     },
     {
-      "coordinates": "androidx.navigationevent:navigationevent-android:1.0.2",
+      "coordinates": "androidx.navigationevent:navigationevent-android:1.0.0",
       "fileName": "navigationevent.aar",
       "extension": "aar",
       "classifier": "",
-      "size": 45543,
-      "sha256": "3FA191E3DA2F6B601E944FB03A09A12278E49418DD1A9B22CD6B99F66E4283FD",
+      "size": 45507,
+      "sha256": "CDA4BB83D1C892A208732E99C2D59E4F247AB5C23A1D2524FC004DB2E4E9A780",
       "packaged": true,
       "licenses": [
         {
@@ -3803,18 +3803,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.navigationevent:navigationevent-android:1.0.2",
-        "licenseSourcePomSha256": "EA1C8F593B94772D6A953AF6A3734690EF928BDF41F6385C3EDE0B2CAE7637D3",
+        "licenseSourceCoordinates": "androidx.navigationevent:navigationevent-android:1.0.0",
+        "licenseSourcePomSha256": "5CABBB40F3FBA11166576A839ACF4EB6DB59AB5E5EBCB16361D41F8BEC805B50",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.navigationevent:navigationevent-android:1.0.2",
-            "sha256": "EA1C8F593B94772D6A953AF6A3734690EF928BDF41F6385C3EDE0B2CAE7637D3"
+            "coordinates": "androidx.navigationevent:navigationevent-android:1.0.0",
+            "sha256": "5CABBB40F3FBA11166576A839ACF4EB6DB59AB5E5EBCB16361D41F8BEC805B50"
           }
         ],
         "exactPomAttribution": {
           "name": "Navigation Event",
-          "url": "https://developer.android.com/jetpack/androidx/releases/navigationevent#1.0.2",
+          "url": "https://developer.android.com/jetpack/androidx/releases/navigationevent#1.0.0",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -3843,12 +3843,12 @@
       ]
     },
     {
-      "coordinates": "androidx.navigationevent:navigationevent-compose-android:1.0.2",
+      "coordinates": "androidx.navigationevent:navigationevent-compose-android:1.0.0",
       "fileName": "navigationevent-compose.aar",
       "extension": "aar",
       "classifier": "",
-      "size": 31310,
-      "sha256": "6064EE738C2F3C99E1754F6AA380AABB57BF1BA973A4566276A3ECBBD2EAA3D0",
+      "size": 29998,
+      "sha256": "5CEE018DBE130B538D2C43CC6F383A109A98F19BA9C8D7A6DDA8CA90A2034671",
       "packaged": true,
       "licenses": [
         {
@@ -3859,18 +3859,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.navigationevent:navigationevent-compose-android:1.0.2",
-        "licenseSourcePomSha256": "1F880FADCC77D281EBB1CBCA9A7D4CF242D81A89AFD334FEEBB4D43135B326C5",
+        "licenseSourceCoordinates": "androidx.navigationevent:navigationevent-compose-android:1.0.0",
+        "licenseSourcePomSha256": "6A3B7E989B18AB25274DBD0531DCC4D66E4EFB8DE4985DAFF539D5131285BFF8",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.navigationevent:navigationevent-compose-android:1.0.2",
-            "sha256": "1F880FADCC77D281EBB1CBCA9A7D4CF242D81A89AFD334FEEBB4D43135B326C5"
+            "coordinates": "androidx.navigationevent:navigationevent-compose-android:1.0.0",
+            "sha256": "6A3B7E989B18AB25274DBD0531DCC4D66E4EFB8DE4985DAFF539D5131285BFF8"
           }
         ],
         "exactPomAttribution": {
           "name": "NavigationEvent Compose",
-          "url": "https://developer.android.com/jetpack/androidx/releases/navigationevent#1.0.2",
+          "url": "https://developer.android.com/jetpack/androidx/releases/navigationevent#1.0.0",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -4005,8 +4005,8 @@
       ]
     },
     {
-      "coordinates": "androidx.room:room-common-jvm:2.8.4",
-      "fileName": "room-common-jvm-2.8.4.jar",
+      "coordinates": "androidx.room:room-common-jvm:2.8.5",
+      "fileName": "room-common-jvm-2.8.5.jar",
       "extension": "jar",
       "classifier": "",
       "size": 62722,
@@ -4021,18 +4021,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.room:room-common-jvm:2.8.4",
-        "licenseSourcePomSha256": "1C8F5BD00EACFC4BE791390AD0D953AAEE07644A91425490DE790245D36A73B7",
+        "licenseSourceCoordinates": "androidx.room:room-common-jvm:2.8.5",
+        "licenseSourcePomSha256": "ADE6667DAD5E05DC5B3ACA95A6BA417F4AD10CABF657B1D5065BA8E4D515B0B0",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.room:room-common-jvm:2.8.4",
-            "sha256": "1C8F5BD00EACFC4BE791390AD0D953AAEE07644A91425490DE790245D36A73B7"
+            "coordinates": "androidx.room:room-common-jvm:2.8.5",
+            "sha256": "ADE6667DAD5E05DC5B3ACA95A6BA417F4AD10CABF657B1D5065BA8E4D515B0B0"
           }
         ],
         "exactPomAttribution": {
           "name": "Room-Common",
-          "url": "https://developer.android.com/jetpack/androidx/releases/room#2.8.4",
+          "url": "https://developer.android.com/jetpack/androidx/releases/room#2.8.5",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -4061,12 +4061,12 @@
       ]
     },
     {
-      "coordinates": "androidx.room:room-ktx:2.8.4",
-      "fileName": "room-ktx-2.8.4.aar",
+      "coordinates": "androidx.room:room-ktx:2.8.5",
+      "fileName": "room-ktx-2.8.5.aar",
       "extension": "aar",
       "classifier": "",
       "size": 6061,
-      "sha256": "F604FDE53E259759633467C11BD3D8A36CC24D6DDB88894C96CDDC5A0CF1F83D",
+      "sha256": "9EDDC00F8A23A169B7FBBCEC72600F3580E15C92FC4FCDBF48FAE6EE69247033",
       "packaged": true,
       "licenses": [
         {
@@ -4077,18 +4077,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.room:room-ktx:2.8.4",
-        "licenseSourcePomSha256": "98D08B944BFE947E4E3E3AE666473A8DB19AE86E1AD5636D2904B6CC80BC80E4",
+        "licenseSourceCoordinates": "androidx.room:room-ktx:2.8.5",
+        "licenseSourcePomSha256": "C5288ABF46069A2268AD61F193FBDFBA0377A116FE1DF8C298BCF9AA22326F77",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.room:room-ktx:2.8.4",
-            "sha256": "98D08B944BFE947E4E3E3AE666473A8DB19AE86E1AD5636D2904B6CC80BC80E4"
+            "coordinates": "androidx.room:room-ktx:2.8.5",
+            "sha256": "C5288ABF46069A2268AD61F193FBDFBA0377A116FE1DF8C298BCF9AA22326F77"
           }
         ],
         "exactPomAttribution": {
           "name": "Room Kotlin Extensions",
-          "url": "https://developer.android.com/jetpack/androidx/releases/room#2.8.4",
+          "url": "https://developer.android.com/jetpack/androidx/releases/room#2.8.5",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -4117,12 +4117,12 @@
       ]
     },
     {
-      "coordinates": "androidx.room:room-runtime-android:2.8.4",
+      "coordinates": "androidx.room:room-runtime-android:2.8.5",
       "fileName": "room-runtime.aar",
       "extension": "aar",
       "classifier": "",
-      "size": 568456,
-      "sha256": "3293575082024FA0A92B081C4E2D0609F14B5C109635EC227BC509DB141A4E20",
+      "size": 572156,
+      "sha256": "AB6F951F6E7B63ED419EAF740B34DBE51560532F78289FD9C5DADABF46401DBA",
       "packaged": true,
       "licenses": [
         {
@@ -4133,18 +4133,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.room:room-runtime-android:2.8.4",
-        "licenseSourcePomSha256": "80A198F43BB65BD7B0EDFA19EE2C26E144BF379141C30BE3A071A47A157B65E7",
+        "licenseSourceCoordinates": "androidx.room:room-runtime-android:2.8.5",
+        "licenseSourcePomSha256": "DA0D9EA1349DBF668496B7AFFF90AE8078155E5A884EA1583DBCFA156F2A0595",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.room:room-runtime-android:2.8.4",
-            "sha256": "80A198F43BB65BD7B0EDFA19EE2C26E144BF379141C30BE3A071A47A157B65E7"
+            "coordinates": "androidx.room:room-runtime-android:2.8.5",
+            "sha256": "DA0D9EA1349DBF668496B7AFFF90AE8078155E5A884EA1583DBCFA156F2A0595"
           }
         ],
         "exactPomAttribution": {
           "name": "Room-Runtime",
-          "url": "https://developer.android.com/jetpack/androidx/releases/room#2.8.4",
+          "url": "https://developer.android.com/jetpack/androidx/releases/room#2.8.5",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -4765,12 +4765,12 @@
       "embeddedLegalEntries": []
     },
     {
-      "coordinates": "androidx.webkit:webkit:1.17.0",
-      "fileName": "webkit-1.17.0.aar",
+      "coordinates": "androidx.webkit:webkit:1.18.0",
+      "fileName": "webkit-1.18.0.aar",
       "extension": "aar",
       "classifier": "",
-      "size": 292667,
-      "sha256": "3EDDA2D1D8221B93FF22774AF0AE0A8C9E5B087735A354EBFEFE87906C1867F2",
+      "size": 295710,
+      "sha256": "F15A0BD7D51F4BB8DFFDD3A2CF5829F9A7DE9AD4BA2682FA85D619032050581F",
       "packaged": true,
       "licenses": [
         {
@@ -4781,18 +4781,18 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "androidx.webkit:webkit:1.17.0",
-        "licenseSourcePomSha256": "74BB3C0D0A139467B9DF9AC2B5589CA6D00FBB9EA20C4821EAF71227ECBC25DB",
+        "licenseSourceCoordinates": "androidx.webkit:webkit:1.18.0",
+        "licenseSourcePomSha256": "CFE9A0F8AB5D0C1B2CD8DFC052B83DA4025F8065179F91535BF806960E76FDD7",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "androidx.webkit:webkit:1.17.0",
-            "sha256": "74BB3C0D0A139467B9DF9AC2B5589CA6D00FBB9EA20C4821EAF71227ECBC25DB"
+            "coordinates": "androidx.webkit:webkit:1.18.0",
+            "sha256": "CFE9A0F8AB5D0C1B2CD8DFC052B83DA4025F8065179F91535BF806960E76FDD7"
           }
         ],
         "exactPomAttribution": {
           "name": "Webkit",
-          "url": "https://developer.android.com/jetpack/androidx/releases/webkit#1.17.0",
+          "url": "https://developer.android.com/jetpack/androidx/releases/webkit#1.18.0",
           "organization": {
             "name": "The Android Open Source Project",
             "url": ""
@@ -5847,12 +5847,12 @@
       "embeddedLegalEntries": []
     },
     {
-      "coordinates": "com.patmanak.contako.crypto:android-golib:2.10.0-2-go1.27.1-16k-linux2",
-      "fileName": "android-golib-2.10.0-2-go1.27.1-16k-linux2.aar",
+      "coordinates": "com.patmanak.contako.crypto:android-golib:2.11.1-go1.27.4-16k-linux2",
+      "fileName": "android-golib-2.11.1-go1.27.4-16k-linux2.aar",
       "extension": "aar",
       "classifier": "",
-      "size": 14582490,
-      "sha256": "B5059B8026C79C92F3F0DF56DEA52037F1D7145159577FE45502F76600FD3565",
+      "size": 14785103,
+      "sha256": "CF1744AB2BC1F597A96A0C034140CA30DB230CBFDECAF5FCE8CECA989EA8DDF2",
       "packaged": true,
       "licenses": [
         {
@@ -5863,13 +5863,13 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "com.patmanak.contako.crypto:android-golib:2.10.0-2-go1.27.1-16k-linux2",
-        "licenseSourcePomSha256": "E120040D8C611DA5129E937280879AD6F56C9FE442406D4181EBE8D8FB1B5298",
+        "licenseSourceCoordinates": "com.patmanak.contako.crypto:android-golib:2.11.1-go1.27.4-16k-linux2",
+        "licenseSourcePomSha256": "6E341EC6E74AB314DE00361AC966727E8C96777678C2ED5E9BE372AD303F0C9B",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "com.patmanak.contako.crypto:android-golib:2.10.0-2-go1.27.1-16k-linux2",
-            "sha256": "E120040D8C611DA5129E937280879AD6F56C9FE442406D4181EBE8D8FB1B5298"
+            "coordinates": "com.patmanak.contako.crypto:android-golib:2.11.1-go1.27.4-16k-linux2",
+            "sha256": "6E341EC6E74AB314DE00361AC966727E8C96777678C2ED5E9BE372AD303F0C9B"
           }
         ],
         "exactPomAttribution": {
@@ -5883,7 +5883,7 @@
             "url": "https://github.com/ProtonMail/gopenpgp",
             "connection": "",
             "developerConnection": "",
-            "tag": "v2.10.0-proton"
+            "tag": "v2.11.1-proton"
           },
           "developers": []
         }
@@ -8842,12 +8842,12 @@
       "embeddedLegalEntries": []
     },
     {
-      "coordinates": "org.jetbrains.kotlin:kotlin-stdlib:2.2.20",
-      "fileName": "kotlin-stdlib-2.2.20.jar",
+      "coordinates": "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+      "fileName": "kotlin-stdlib-2.2.21.jar",
       "extension": "jar",
       "classifier": "",
-      "size": 1761444,
-      "sha256": "8836CCFFD3585FADDA9901244B20D42901D2F3CD581058D8434E2FFABCF3A3E7",
+      "size": 1761445,
+      "sha256": "6558A3D233DA56A20934B32159F9DB5F86ED5816EF098F78A2C223DC6ABB79DD",
       "packaged": true,
       "licenses": [
         {
@@ -8858,13 +8858,13 @@
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "org.jetbrains.kotlin:kotlin-stdlib:2.2.20",
-        "licenseSourcePomSha256": "4A8B086E6431BCF623637F52B2FF192E1ADB913838742E5C0EEA70A8DEE429C4",
+        "licenseSourceCoordinates": "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "licenseSourcePomSha256": "CF31F923196C63AEDECD0A57C24269BD3702A4E47C0BF0BD64B5ADA5DE522272",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "org.jetbrains.kotlin:kotlin-stdlib:2.2.20",
-            "sha256": "4A8B086E6431BCF623637F52B2FF192E1ADB913838742E5C0EEA70A8DEE429C4"
+            "coordinates": "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+            "sha256": "CF31F923196C63AEDECD0A57C24269BD3702A4E47C0BF0BD64B5ADA5DE522272"
           }
         ],
         "exactPomAttribution": {
@@ -8942,29 +8942,29 @@
       "embeddedLegalEntries": []
     },
     {
-      "coordinates": "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0",
-      "fileName": "kotlinx-coroutines-android-1.9.0.jar",
+      "coordinates": "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0",
+      "fileName": "kotlinx-coroutines-android-1.11.0.jar",
       "extension": "jar",
       "classifier": "",
-      "size": 19247,
-      "sha256": "BD783ACD2F9738845D58380F46F45B5CDE95D0CB03027D56725338B26BFC4D72",
+      "size": 17819,
+      "sha256": "C2CB206D27017C7D1BF5FF179787397543D13748DBABB0D7237E1585E0B29044",
       "packaged": true,
       "licenses": [
         {
           "spdx": "Apache-2.0",
-          "observedName": "The Apache Software License, Version 2.0",
+          "observedName": "Apache-2.0",
           "observedUrl": "https://www.apache.org/licenses/LICENSE-2.0.txt"
         }
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0",
-        "licenseSourcePomSha256": "BE86020CD5B93B8A68CA43185A049B9B0BAA345FD1BE1FDAA014FDAEF92D6E7C",
+        "licenseSourceCoordinates": "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0",
+        "licenseSourcePomSha256": "224567420D3E0ED5FEF40F789FDED45DFD51B162319E28D77D3C9A8DEC4821B8",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0",
-            "sha256": "BE86020CD5B93B8A68CA43185A049B9B0BAA345FD1BE1FDAA014FDAEF92D6E7C"
+            "coordinates": "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0",
+            "sha256": "224567420D3E0ED5FEF40F789FDED45DFD51B162319E28D77D3C9A8DEC4821B8"
           }
         ],
         "exactPomAttribution": {
@@ -8992,29 +8992,29 @@
       "embeddedLegalEntries": []
     },
     {
-      "coordinates": "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.9.0",
-      "fileName": "kotlinx-coroutines-core-jvm-1.9.0.jar",
+      "coordinates": "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0",
+      "fileName": "kotlinx-coroutines-core-jvm-1.11.0.jar",
       "extension": "jar",
       "classifier": "",
-      "size": 1463587,
-      "sha256": "AD89C2892235E670F222D819CB3D81188143CB19A05B59DF9889AE4269F5C70A",
+      "size": 1577052,
+      "sha256": "D1D75AA01DFFBB4D1C520E67E4C4E7F5F6174718E7CB4632412503F2F0E604FA",
       "packaged": true,
       "licenses": [
         {
           "spdx": "Apache-2.0",
-          "observedName": "The Apache Software License, Version 2.0",
+          "observedName": "Apache-2.0",
           "observedUrl": "https://www.apache.org/licenses/LICENSE-2.0.txt"
         }
       ],
       "provenance": {
         "type": "exact-pom",
-        "licenseSourceCoordinates": "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.9.0",
-        "licenseSourcePomSha256": "19C4889941B3AA098BD57CC64F02F9ADACC654D571A12A956DE4B5BB148C6499",
+        "licenseSourceCoordinates": "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0",
+        "licenseSourcePomSha256": "DD54B97AA3FAB91FC24F5DF2916C22BE9429A339D2F45B7FF092332F6C19DC39",
         "inheritanceDepth": 0,
         "pomChain": [
           {
-            "coordinates": "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.9.0",
-            "sha256": "19C4889941B3AA098BD57CC64F02F9ADACC654D571A12A956DE4B5BB148C6499"
+            "coordinates": "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0",
+            "sha256": "DD54B97AA3FAB91FC24F5DF2916C22BE9429A339D2F45B7FF092332F6C19DC39"
           }
         ],
         "exactPomAttribution": {
@@ -9565,22 +9565,22 @@
       "classification": "metadata-only-or-platform"
     },
     {
-      "coordinates": "androidx.compose.animation:animation-core:1.10.4",
+      "coordinates": "androidx.compose.animation:animation-core:1.11.4",
       "packaged": false,
       "classification": "metadata-only-or-platform"
     },
     {
-      "coordinates": "androidx.compose.animation:animation:1.10.4",
+      "coordinates": "androidx.compose.animation:animation:1.11.4",
       "packaged": false,
       "classification": "metadata-only-or-platform"
     },
     {
-      "coordinates": "androidx.compose.foundation:foundation-layout:1.10.4",
+      "coordinates": "androidx.compose.foundation:foundation-layout:1.11.4",
       "packaged": false,
       "classification": "metadata-only-or-platform"
     },
     {
-      "coordinates": "androidx.compose.foundation:foundation:1.10.4",
+      "coordinates": "androidx.compose.foundation:foundation:1.11.4",
       "packaged": false,
       "classification": "metadata-only-or-platform"
     },
@@ -9595,67 +9595,67 @@
       "classification": "metadata-only-or-platform"
     },
     {
-      "coordinates": "androidx.compose.material:material-ripple:1.10.4",
+      "coordinates": "androidx.compose.material:material-ripple:1.11.4",
       "packaged": false,
       "classification": "metadata-only-or-platform"
     },
     {
-      "coordinates": "androidx.compose.runtime:runtime-annotation:1.10.4",
+      "coordinates": "androidx.compose.runtime:runtime-annotation:1.11.4",
       "packaged": false,
       "classification": "metadata-only-or-platform"
     },
     {
-      "coordinates": "androidx.compose.runtime:runtime-retain:1.10.4",
+      "coordinates": "androidx.compose.runtime:runtime-retain:1.11.4",
       "packaged": false,
       "classification": "metadata-only-or-platform"
     },
     {
-      "coordinates": "androidx.compose.runtime:runtime-saveable:1.10.4",
+      "coordinates": "androidx.compose.runtime:runtime-saveable:1.11.4",
       "packaged": false,
       "classification": "metadata-only-or-platform"
     },
     {
-      "coordinates": "androidx.compose.runtime:runtime:1.10.4",
+      "coordinates": "androidx.compose.runtime:runtime:1.11.4",
       "packaged": false,
       "classification": "metadata-only-or-platform"
     },
     {
-      "coordinates": "androidx.compose.ui:ui-geometry:1.10.4",
+      "coordinates": "androidx.compose.ui:ui-geometry:1.11.4",
       "packaged": false,
       "classification": "metadata-only-or-platform"
     },
     {
-      "coordinates": "androidx.compose.ui:ui-graphics:1.10.4",
+      "coordinates": "androidx.compose.ui:ui-graphics:1.11.4",
       "packaged": false,
       "classification": "metadata-only-or-platform"
     },
     {
-      "coordinates": "androidx.compose.ui:ui-text:1.10.4",
+      "coordinates": "androidx.compose.ui:ui-text:1.11.4",
       "packaged": false,
       "classification": "metadata-only-or-platform"
     },
     {
-      "coordinates": "androidx.compose.ui:ui-tooling-preview:1.10.4",
+      "coordinates": "androidx.compose.ui:ui-tooling-preview:1.11.4",
       "packaged": false,
       "classification": "metadata-only-or-platform"
     },
     {
-      "coordinates": "androidx.compose.ui:ui-unit:1.10.4",
+      "coordinates": "androidx.compose.ui:ui-unit:1.11.4",
       "packaged": false,
       "classification": "metadata-only-or-platform"
     },
     {
-      "coordinates": "androidx.compose.ui:ui-util:1.10.4",
+      "coordinates": "androidx.compose.ui:ui-util:1.11.4",
       "packaged": false,
       "classification": "metadata-only-or-platform"
     },
     {
-      "coordinates": "androidx.compose.ui:ui:1.10.4",
+      "coordinates": "androidx.compose.ui:ui:1.11.4",
       "packaged": false,
       "classification": "metadata-only-or-platform"
     },
     {
-      "coordinates": "androidx.compose:compose-bom:2026.02.01",
+      "coordinates": "androidx.compose:compose-bom:2026.06.01",
       "packaged": false,
       "classification": "metadata-only-or-platform"
     },
@@ -9700,22 +9700,22 @@
       "classification": "metadata-only-or-platform"
     },
     {
-      "coordinates": "androidx.navigationevent:navigationevent-compose:1.0.2",
+      "coordinates": "androidx.navigationevent:navigationevent-compose:1.0.0",
       "packaged": false,
       "classification": "metadata-only-or-platform"
     },
     {
-      "coordinates": "androidx.navigationevent:navigationevent:1.0.2",
+      "coordinates": "androidx.navigationevent:navigationevent:1.0.0",
       "packaged": false,
       "classification": "metadata-only-or-platform"
     },
     {
-      "coordinates": "androidx.room:room-common:2.8.4",
+      "coordinates": "androidx.room:room-common:2.8.5",
       "packaged": false,
       "classification": "metadata-only-or-platform"
     },
     {
-      "coordinates": "androidx.room:room-runtime:2.8.4",
+      "coordinates": "androidx.room:room-runtime:2.8.5",
       "packaged": false,
       "classification": "metadata-only-or-platform"
     },
@@ -9795,7 +9795,7 @@
       "classification": "metadata-only-or-platform"
     },
     {
-      "coordinates": "org.jetbrains.kotlin:kotlin-stdlib-common:2.2.20",
+      "coordinates": "org.jetbrains.kotlin:kotlin-stdlib-common:2.2.21",
       "packaged": false,
       "classification": "metadata-only-or-platform"
     },
@@ -9805,12 +9805,12 @@
       "classification": "metadata-only-or-platform"
     },
     {
-      "coordinates": "org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.9.0",
+      "coordinates": "org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.11.0",
       "packaged": false,
       "classification": "metadata-only-or-platform"
     },
     {
-      "coordinates": "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0",
+      "coordinates": "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0",
       "packaged": false,
       "classification": "metadata-only-or-platform"
     },

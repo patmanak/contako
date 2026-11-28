@@ -10,12 +10,14 @@ import com.patmanak.contako.data.gateway.RemoteVersion
 import com.patmanak.contako.data.proton.ContactInventoryBaseline
 import com.patmanak.contako.data.proton.ContactInventoryCheckpoint
 import com.patmanak.contako.data.proton.ContactInventoryCheckpointStore
+import com.patmanak.contako.data.proton.ContactInventoryEventState
 import com.patmanak.contako.data.proton.VersionedContactInventoryCheckpoint
+import com.patmanak.contako.data.proton.VersionedContactInventoryHeader
 
 /**
  * Durable account-scoped inventory checkpoint store.
  *
- * Generation advancement and complete entry replacement share one Room transaction. A false result
+ * Generation advancement and affected entry writes share one Room transaction. A false result
  * means that another committed plan won the generation race; no row from the stale candidate is
  * written. Callers MUST present the planner's completed reconciliation proof before reaching this
  * boundary. This class performs no network operation and never emits checkpoint payload diagnostics.
@@ -26,6 +28,13 @@ internal class RoomContactInventoryCheckpointStore(
 ) : ContactInventoryCheckpointStore {
     private val dao: ContactInventoryCheckpointDao
         get() = database.contactInventoryCheckpointDao()
+
+    override suspend fun loadHeader(account: AccountScope): VersionedContactInventoryHeader? = database.withTransaction {
+        val header = dao.getCheckpoint(account.value) ?: return@withTransaction null
+        VersionedContactInventoryHeader(account, header.generation,
+            ContactInventoryEventState(header.eventCursor, header.eventStrategyVersion, header.lastFullScanAtEpochMillis),
+            dao.countEntries(account.value))
+    }
 
     override suspend fun load(account: AccountScope): VersionedContactInventoryCheckpoint? =
         database.withTransaction {
@@ -68,51 +77,69 @@ internal class RoomContactInventoryCheckpointStore(
             )
         }
 
+    override suspend fun advanceCursor(account: AccountScope, header: VersionedContactInventoryHeader, nextCursor: String): Boolean {
+        require(account == header.account)
+        return withAdvancedGeneration(account.value, header.generation, header.checkpoint.copy(eventCursor = nextCursor)) { }
+    }
+
     override suspend fun compareAndSet(
         account: AccountScope,
         expectedGeneration: Long?,
         checkpoint: ContactInventoryCheckpoint,
     ): Boolean {
-        checkpointHook.onCheckpoint(InventoryCheckpointWriteCheckpoint.BEFORE_TRANSACTION)
         val accountId = account.value
-        val nextGeneration = expectedGeneration?.let { Math.addExact(it, 1L) } ?: 0L
-        val committed = database.withTransaction {
-            val generationAdvanced = if (expectedGeneration == null) {
-                dao.insertInitialCheckpoint(ContactInventoryCheckpointEntity(
-                    accountId, nextGeneration, checkpoint.eventCursor,
-                    checkpoint.eventStrategyVersion, checkpoint.lastFullScanAtEpochMillis,
-                )) != -1L
-            } else {
-                dao.compareAndSetGeneration(
-                    accountId, expectedGeneration, nextGeneration, checkpoint.eventCursor,
-                    checkpoint.eventStrategyVersion, checkpoint.lastFullScanAtEpochMillis,
-                ) == 1
-            }
-            if (!generationAdvanced) return@withTransaction false
-
-            checkpointHook.onCheckpoint(InventoryCheckpointWriteCheckpoint.AFTER_GENERATION_CAS)
-            dao.deleteEntries(accountId)
+        val changed = checkpoint.changedEntryIds
+        require(expectedGeneration != null || changed == null)
+        return withAdvancedGeneration(accountId, expectedGeneration, checkpoint.eventState) {
+            if (changed != null && changed.isEmpty()) return@withAdvancedGeneration
+            if (changed == null) dao.deleteEntries(accountId)
+            else changed.map { it.value }.chunked(500).forEach { dao.deleteChangedEntries(accountId, it) }
             checkpointHook.onCheckpoint(InventoryCheckpointWriteCheckpoint.AFTER_ENTRY_DELETE)
 
-            val entities = checkpoint.toEntities(accountId)
+            val replacement = if (changed == null) checkpoint.entries else checkpoint.entries.filter { it.id in changed }
+            val entities = replacement.toEntities(accountId)
             dao.insertEntries(entities.entries)
             dao.insertGroups(entities.groups)
             dao.insertEmailMemberships(entities.emailMemberships)
             dao.insertEmailGroups(entities.emailGroups)
             checkpointHook.onCheckpoint(InventoryCheckpointWriteCheckpoint.AFTER_ENTRY_INSERT)
+        }
+    }
+
+    private suspend fun withAdvancedGeneration(
+        accountId: String, expectedGeneration: Long?, eventState: ContactInventoryEventState, writeEntries: suspend () -> Unit,
+    ): Boolean {
+        checkpointHook.onCheckpoint(InventoryCheckpointWriteCheckpoint.BEFORE_TRANSACTION)
+        val nextGeneration = expectedGeneration?.let { Math.addExact(it, 1L) } ?: 0L
+        val committed = database.withTransaction {
+            val generationAdvanced = if (expectedGeneration == null) {
+                dao.insertInitialCheckpoint(ContactInventoryCheckpointEntity(
+                    accountId, nextGeneration, eventState.eventCursor,
+                    eventState.eventStrategyVersion, eventState.lastFullScanAtEpochMillis,
+                )) != -1L
+            } else {
+                dao.compareAndSetGeneration(
+                    accountId, expectedGeneration, nextGeneration, eventState.eventCursor,
+                    eventState.eventStrategyVersion, eventState.lastFullScanAtEpochMillis,
+                ) == 1
+            }
+            if (!generationAdvanced) return@withTransaction false
+
+            checkpointHook.onCheckpoint(InventoryCheckpointWriteCheckpoint.AFTER_GENERATION_CAS)
+            writeEntries()
             true
         }
         if (committed) checkpointHook.onCheckpoint(InventoryCheckpointWriteCheckpoint.AFTER_COMMIT)
         return committed
     }
 
-    private fun ContactInventoryCheckpoint.toEntities(accountId: String): CheckpointEntities {
+    private fun List<ContactInventoryBaseline>.toEntities(accountId: String): CheckpointEntities {
         val entries = mutableListOf<ContactInventoryEntryEntity>()
         val groups = mutableListOf<ContactInventoryGroupEntity>()
         val emailMemberships = mutableListOf<ContactInventoryEmailMembershipEntity>()
         val emailGroups = mutableListOf<ContactInventoryEmailGroupEntity>()
 
-        this.entries.forEach { baseline ->
+        forEach { baseline ->
             val contactId = baseline.id.value
             entries += ContactInventoryEntryEntity(
                 accountId = accountId,

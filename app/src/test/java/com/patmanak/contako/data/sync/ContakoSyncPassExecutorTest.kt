@@ -222,15 +222,17 @@ class ContakoSyncPassExecutorTest {
     @Test
     fun `RF04 continued progress remains bounded when more batches remain`() = runTest {
         var writes = 0
+        val store = SingleCommandStore(command())
         val executor = executor(
             prerequisite = { SyncPrerequisiteState.READY }, inventory = {}, canonical = {},
-            store = SingleCommandStore(command()), prepare = {}, upload = { writes++ },
+            store = store, prepare = {}, upload = { writes++ },
             uploadOutcome = { GatewayOutcome.Success(RemoteMutationAcknowledgement(
                 "remote", "version", false, RemoteMutationOperation.ASSIGNMENTS,
             )) },
         )
         assertEquals(SyncPassOutcome.RETRY_WAITING, executor.execute(request()))
         assertEquals(3, writes)
+        assertEquals(1, store.blockedDeleteScans)
     }
 
     @Test
@@ -1678,6 +1680,12 @@ private class SingleCommandStore(
     private val onRecover: suspend () -> Unit = {},
 ) : MutationExecutionStore {
     private var inFlight = false
+    var blockedDeleteScans = 0
+        private set
+    override suspend fun reconcileBlockedDeletes(accountId: String, nowEpochMillis: Long, mayRead: suspend () -> Boolean): Int {
+        if (mayRead()) blockedDeleteScans++
+        return 0
+    }
     override suspend fun recoverInterrupted(accountId: String, nowEpochMillis: Long): Int {
         onRecover()
         return 0

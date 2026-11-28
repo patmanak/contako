@@ -95,6 +95,7 @@ internal fun interface AndroidContactObservationAcknowledger {
         canonicalContactIdClaim: String?,
         sourceIdentity: String?,
         canonicalContactIdClaimAfterWrite: String,
+        isFavorite: Boolean,
     ): AndroidProviderAcknowledgementResult
 }
 
@@ -272,6 +273,13 @@ internal class ProductionAndroidContactObservationCoordinator(
             it.account == context.account && it.androidAccountName == context.androidAccountName &&
                 it.providerEpoch == context.providerEpoch
         }?.catalog ?: return replan(AndroidIngestReplanReason.CONTACT_CATALOG_STALE)
+        page.oversizedRawContact?.let { raw ->
+            val reason = AndroidIngestActionRequiredReason.CONTACT_READ_BOUND_EXCEEDED
+            lastFailureIsFullyScoped = contactIssues.recordIngestFailure(context, raw, reason)
+            repair(reason)
+            return AndroidBoundedPageResult.PartiallyApplied
+        }
+        contactIssues.clearResolvedReadBounds(context, page.observations.map { it.rawContact }.filterNot { it.dirty })
         var incompleteContacts = false
         var everyIncompleteFailureRetained = true
         for (observation in page.observations) {
@@ -331,6 +339,7 @@ internal class ProductionAndroidContactObservationCoordinator(
             when (unified.commit(plan)) {
                 is RoomAndroidUnifiedObservationResult.Applied,
                 is RoomAndroidUnifiedObservationResult.AlreadyCommitted,
+                RoomAndroidUnifiedObservationResult.AwaitingProviderAcknowledgement,
                 -> Unit
                 RoomAndroidUnifiedObservationResult.ReplanRequired ->
                     return replan(AndroidIngestReplanReason.CONTACT_EXISTING_COMMIT_STALE)
@@ -350,6 +359,7 @@ internal class ProductionAndroidContactObservationCoordinator(
                     plan.contactLedger.canonicalContactId,
                     authorization,
                     plan.contactLedger.canonicalContactId,
+                    observation.rawContact.isFavorite,
                 )) {
                     AndroidProviderAcknowledgementResult.Acknowledged -> Unit
                     AndroidProviderAcknowledgementResult.Stale ->
@@ -387,7 +397,7 @@ internal class ProductionAndroidContactObservationCoordinator(
         val unified = unified(context)
         val authorization = RoomAndroidCreatedRawContactAuthorization(
             context.account.value, context.providerEpoch, raw.rawContactId, raw.version,
-            raw.canonicalContactIdClaim, raw.sourceIdentity, raw.deleted, raw.dirty,
+            raw.canonicalContactIdClaim, raw.sourceIdentity, raw.deleted, raw.dirty, raw.isFavorite,
         )
         var canonicalId: String
         when {
@@ -418,6 +428,7 @@ internal class ProductionAndroidContactObservationCoordinator(
                             canonicalId,
                             raw.rawContactId,
                             route.contactRows.rows,
+                            raw.isFavorite,
                         )
                     }
                 } catch (cancelled: CancellationException) {
@@ -466,7 +477,7 @@ internal class ProductionAndroidContactObservationCoordinator(
             ?: return replan(AndroidIngestReplanReason.CONTACT_ACK_AUTHORIZATION_STALE)
         return when (acknowledger.acknowledge(
             AndroidProviderAccountName(context.androidAccountName), raw.rawContactId, raw.version,
-            raw.canonicalContactIdClaim, raw.sourceIdentity, durable,
+            raw.canonicalContactIdClaim, raw.sourceIdentity, durable, raw.isFavorite,
         )) {
             AndroidProviderAcknowledgementResult.Acknowledged -> AndroidBoundedPageResult.Applied
             AndroidProviderAcknowledgementResult.Stale ->
@@ -678,6 +689,7 @@ internal class ProductionAndroidContactObservationCoordinator(
                 entity.canonicalContactId,
                 raw.rawContactId,
                 route.contactRows.rows,
+                raw.isFavorite,
             )
             if (baseline == null) {
                 val desired = requireNotNull(recoveryDesired)
@@ -687,7 +699,10 @@ internal class ProductionAndroidContactObservationCoordinator(
                 }
                     ?: return@withTransaction planRepair(AndroidExistingContactPlanRepairReason.CONTACT_BASELINE_VALUES_DIFFER)
             }
-            val delta = mapper.applyControlledDelta(canonical, baseline, snapshot)
+            val favoriteBaseline = if (!baseline.hasFavoriteObservation && snapshot.isFavorite &&
+                database.hasPendingSignedFavoriteRemoval(canonical)
+            ) baseline.copy(isFavorite = true, hasFavoriteObservation = true) else baseline
+            val delta = mapper.applyControlledDelta(canonical, favoriteBaseline, snapshot)
             val previousPreferredEmail = CanonicalPrimaryValuePolicy.preferredEmail(canonical)?.id
             val preferredEmail = CanonicalPrimaryValuePolicy.preferredEmail(delta.contact)?.id
             val preferredEmailTransition = if (previousPreferredEmail != preferredEmail) {
@@ -695,11 +710,18 @@ internal class ProductionAndroidContactObservationCoordinator(
                     previousPreferredEmail, preferredEmail, canonical.revision,
                 )
             } else null
+            // Groups on Android still refer to the last projected email when Room has
+            // already changed preference and the native edit only touched another field.
+            fun emailFlags(state: AndroidContactSnapshot) = state.rows.filter { it.kind == AndroidRowKind.EMAIL }
+                .associate { it.identity.canonicalValueId to (it.isPrimary to it.isSuperPrimary) }
+            val retainProjectedEmail = preferredEmailTransition == null &&
+                preferredEmail != membershipLedger.preferredEmailValueId && emailFlags(baseline) == emailFlags(snapshot)
+            val observedEmail = if (retainProjectedEmail) membershipLedger.preferredEmailValueId else preferredEmail
             val membershipSnapshot = AndroidGroupMembershipSnapshot.create(
                 context.account.value,
                 entity.canonicalContactId,
-                preferredEmail,
-                if (preferredEmail == null) AndroidGroupMembershipAvailability.NO_EMAIL
+                observedEmail,
+                if (observedEmail == null) AndroidGroupMembershipAvailability.NO_EMAIL
                 else AndroidGroupMembershipAvailability.AVAILABLE,
                 mappings,
             )
@@ -748,6 +770,7 @@ internal class ProductionAndroidContactObservationCoordinator(
                     }.sortedBy { it.canonicalGroupId },
                     observedSnapshot = membershipSnapshot,
                     preferredEmailTransition = preferredEmailTransition,
+                    retainProjectedEmail = retainProjectedEmail,
                 ),
             )
             ContactPlanResult.Ready(command)
@@ -832,7 +855,7 @@ internal class ProductionAndroidContactObservationCoordinator(
 }
 
 internal fun AndroidContactsProviderWriter.asObservationAcknowledger() =
-    AndroidContactObservationAcknowledger { accountName, rawContactId, version, claim, sourceIdentity, claimAfter ->
+    AndroidContactObservationAcknowledger { accountName, rawContactId, version, claim, sourceIdentity, claimAfter, isFavorite ->
         acknowledgeContactObservation(
             accountName,
             rawContactId,
@@ -840,6 +863,7 @@ internal fun AndroidContactsProviderWriter.asObservationAcknowledger() =
             claim,
             sourceIdentity?.let(AndroidExpectedSourceIdentity::Present) ?: AndroidExpectedSourceIdentity.Missing,
             claimAfter,
+            isFavorite,
         )
     }
 

@@ -6,7 +6,6 @@ import com.patmanak.contako.BuildConfig
 internal object SanitizedDiagnosticLog {
     fun write(event: SanitizedDiagnosticEvent) {
         runCatching { SyncDiagnosticJournal.record(event) }
-        if (BuildConfig.IMPORT_INVESTIGATION) runCatching { InvestigationTrace.record(event) }
         if (BuildConfig.SANITIZED_DIAGNOSTICS || (BuildConfig.SYNC_DIAGNOSTICS && isSyncDiagnostic(event))) {
             runCatching { android.util.Log.i("ContakoDiagnostic", renderDiagnostic(event)) }
         }

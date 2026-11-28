@@ -314,7 +314,7 @@ class DeletedContactRecoveryCompositionDeviceTest {
         val resolver = ContentResolver.wrap(provider)
         val reader = AndroidContactsProviderReader(resolver)
         val contacts = ProductionAndroidContactObservationCoordinator(database, RoomContactRepository(database),
-            AndroidContactObservationAcknowledger { _, _, _, _, _, _ -> error("Clean fixture must not be acknowledged") })
+            AndroidContactObservationAcknowledger { _, _, _, _, _, _, _ -> error("Clean fixture must not be acknowledged") })
         val observer = GroupOnlyProductionAndroidBoundedObservationCoordinator.compose(database, RoomContactRepository(database),
             providerFinalizer = AndroidGroupObservationProviderFinalizer { _, _, _ -> error("No group writes expected") },
             contactCoordinator = contacts)

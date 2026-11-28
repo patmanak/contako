@@ -40,6 +40,7 @@ class InventoryCursor(value: String) : RedactedOpaqueValue(value, "InventoryCurs
 /** Closed, stable categories suitable for durable retry policy and sanitized UI copy. */
 enum class GatewayFailureCategory {
     AUTHENTICATION_REQUIRED,
+    SIGN_IN_RESTRICTED,
     ACCOUNT_ALREADY_CONNECTED,
     PERMISSION_OR_PLAN_DENIED,
     RATE_LIMITED,
@@ -456,7 +457,11 @@ fun interface ProtonVerifiedContactCardGateway {
 }
 
 sealed interface ContactMutation {
-    data class Create(val contact: CanonicalContact) : ContactMutation {
+    data class Create(
+        val contact: CanonicalContact,
+        /** Persist the identity returned by POST before attempting the separate verification GET. */
+        val onAccepted: suspend (RemoteContactId) -> Unit = {},
+    ) : ContactMutation {
         override fun toString(): String = "ContactMutation.Create(REDACTED)"
     }
 

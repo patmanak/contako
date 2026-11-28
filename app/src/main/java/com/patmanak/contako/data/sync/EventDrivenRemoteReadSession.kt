@@ -26,7 +26,7 @@ internal class EventDrivenRemoteReadSession(
 
     suspend fun prepare(account: AccountScope): GatewayOutcome<RemoteEventReadContext> {
         cached?.let { require(it.first == account); return it.second }
-        val snapshot = planner.checkpoint(account)
+        val snapshot = planner.header(account)
         val now = clock().coerceAtLeast(0)
         val header = snapshot?.checkpoint
         val lastFull = header?.lastFullScanAtEpochMillis
@@ -61,10 +61,11 @@ internal class EventDrivenRemoteReadSession(
     suspend fun contactDelta(
         account: AccountScope,
         context: RemoteEventReadContext,
+        snapshot: VersionedContactInventoryCheckpoint,
         repairIds: Set<RemoteContactId>,
         cancelled: () -> Boolean,
     ): ContactEventDeltaResult {
-        val previous = requireNotNull(context.snapshot).checkpoint.entries.associateBy { it.id }
+        val previous = snapshot.checkpoint.entries.associateBy { it.id }
         val events = context.events
         val touched = (events.changedContacts + previous.values.filter { baseline ->
             baseline.groupIds.any { it in events.deletedGroups }
@@ -135,15 +136,27 @@ internal sealed interface ContactEventDeltaResult {
 }
 
 internal class RemoteEventReadContext(
-    val snapshot: VersionedContactInventoryCheckpoint?,
+    snapshot: VersionedContactInventoryHeader?,
     val events: ContactEventsDelta,
     var fullInventory: Boolean,
     val capturedAtEpochMillis: Long,
     var fullHydration: Boolean = fullInventory,
 ) {
+    var snapshot = snapshot
+        private set
+    fun membershipScanCommitted(generation: Long) {
+        val previous = requireNotNull(snapshot)
+        check(generation == Math.addExact(previous.generation, 1L))
+        // The group transaction advances only the generation and rescan marker. This pass
+        // still owns the same contact entries and the same previously captured event interval.
+        snapshot = VersionedContactInventoryHeader(previous.account, generation,
+            previous.checkpoint.copy(eventStrategyVersion = EventDrivenRemoteReadSession.GROUP_RESCAN_REQUIRED), previous.entryCount)
+    }
     var groupsDurable = false
     var fullGroupCatalogDurable = false
     val changedContactIds = mutableSetOf<RemoteContactId>()
+    fun canAdvanceCursorOnly() = snapshot != null && groupsDurable && !fullInventory && !fullHydration &&
+        changedContactIds.isEmpty() && events.hasNoResourceChanges()
     fun checkpoint(plan: ContactInventoryPlan): ContactInventoryPlan = plan.withEventState(
         events.nextCursor,
         if (groupsDurable) EventDrivenRemoteReadSession.STRATEGY_VERSION else EventDrivenRemoteReadSession.GROUP_RESCAN_REQUIRED,

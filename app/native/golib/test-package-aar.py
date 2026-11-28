@@ -78,6 +78,29 @@ class ElfPageAlignmentTest(unittest.TestCase):
 
 
 class CanonicalPackagingTest(unittest.TestCase):
+    def test_an_identical_signature_moved_to_a_different_class_changes_the_api(self):
+        first = 'public class a.First {\npublic void run();\n}\npublic class a.Second {\n}\n'
+        moved = 'public class a.First {\n}\npublic class a.Second {\npublic void run();\n}\n'
+        self.assertNotEqual(packaging.public_class_signatures(first), packaging.public_class_signatures(moved))
+
+    def test_public_api_ignores_class_and_member_order(self):
+        first = 'public class a.A {\npublic int two();\npublic int one();\n}\npublic class a.B {\n}\n'
+        reordered = 'public class a.B {\n}\npublic class a.A {\npublic int one();\npublic int two();\n}\n'
+        self.assertEqual(packaging.public_class_signatures(first), packaging.public_class_signatures(reordered))
+
+    def test_each_abi_requires_every_cryptographic_module_at_its_exact_pin(self):
+        def metadata(versions):
+            return '\n'.join(f'\tdep\t{module}\t{version}\th1:fixture' for module, version in versions.items())
+
+        pins = packaging.REQUIRED_MODULES
+        self.assertEqual(set(pins), set(packaging.checked_module_graph(metadata(pins))))
+        for module in pins:
+            missing = {key: value for key, value in pins.items() if key != module}
+            for versions in (missing, {**pins, module: 'v0.0.1'}):
+                with self.subTest(module=module, present=module in versions):
+                    with self.assertRaisesRegex(ValueError, 'NATIVE_CRYPTO_MODULE_VERSION_MISMATCH'):
+                        packaging.checked_module_graph(metadata(versions))
+
     def test_pom_and_source_text_have_identical_bytes_after_windows_or_linux_checkout(self):
         linux = '<name>Proton — Café Straße</name>\n<version>1</version>\n'.encode()
         windows = linux.replace(b'\n', b'\r\n')

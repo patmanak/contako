@@ -253,6 +253,38 @@ class ProtonGateCAdaptersTest {
     }
 
     @Test
+    fun loginClassifiesStructuredProtonErrorsBeforeHttpStatusWithoutExposingServerText() = runTest {
+        val cases = listOf(
+            Triple(422, 10_003, GatewayFailureCategory.SIGN_IN_RESTRICTED),
+            Triple(422, 10_002, GatewayFailureCategory.SIGN_IN_RESTRICTED),
+            Triple(429, 2028, GatewayFailureCategory.SIGN_IN_RESTRICTED),
+            Triple(422, 9001, GatewayFailureCategory.HUMAN_VERIFICATION_REQUIRED),
+            Triple(401, 8002, GatewayFailureCategory.VALIDATION_REJECTED),
+            Triple(429, 10_001, GatewayFailureCategory.RATE_LIMITED),
+            Triple(422, 10_001, GatewayFailureCategory.UNKNOWN),
+        )
+        for ((status, code, expected) in cases) {
+            val core = FakeCore().apply {
+                loginFailure = ApiException(ApiResult.Error.Http(status, "private fixture",
+                    ApiResult.Error.ProtonData(code, "private server message")))
+            }
+            val outcome = ProtonCoreAuthenticationAdapter(account, core, FakeSessions())
+                .signIn(account, secret("user"), secret("password"))
+            assertEquals("Proton code $code", GatewayOutcome.Failure(expected), outcome)
+        }
+        val restricted = ApiResult.Error.Http(422, "opaque", ApiResult.Error.ProtonData(
+            10_001, "Your account has been disabled for abuse. Private details."))
+        assertEquals(GatewayFailureCategory.SIGN_IN_RESTRICTED, restricted.toAuthenticationFailureCategory())
+        val protectiveSuspension = ApiResult.Error.Http(422, "opaque", ApiResult.Error.ProtonData(
+            10_001, "To prevent potential breach, our system suspended your account."))
+        assertEquals(GatewayFailureCategory.SIGN_IN_RESTRICTED, protectiveSuspension.toAuthenticationFailureCategory())
+        val badLocalState = FakeCore().apply { loginFailure = IllegalArgumentException("private cause") }
+        assertEquals(GatewayOutcome.Failure(GatewayFailureCategory.UNKNOWN),
+            ProtonCoreAuthenticationAdapter(account, badLocalState, FakeSessions())
+                .signIn(account, secret("user"), secret("password")))
+    }
+
+    @Test
     fun authDiagnosticEmitsOnlyClosedAggregateBeforeGatewayClassification() = runTest {
         val raw = ApiException(
             ApiResult.Error.Http(
@@ -557,7 +589,8 @@ class ProtonGateCAdaptersTest {
     @Test
     fun secondFactorProductionFailuresPreserveRetryStateBut401CleansIncompleteSession() = runTest {
         val matrix = listOf(
-            ApiException(ApiResult.Error.Http(httpCode = 422, message = "private invalid proof")) to
+            ApiException(ApiResult.Error.Http(httpCode = 422, message = "private invalid proof",
+                proton = ApiResult.Error.ProtonData(code = 8002, error = "private proof"))) to
                 GatewayOutcome.Failure(GatewayFailureCategory.VALIDATION_REJECTED),
             ApiException(ApiResult.Error.Http(httpCode = 429, message = "private rate limit", retryAfter = 3.seconds)) to
                 GatewayOutcome.Failure(GatewayFailureCategory.RATE_LIMITED, 3_000),

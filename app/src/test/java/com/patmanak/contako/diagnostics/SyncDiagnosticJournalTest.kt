@@ -11,10 +11,57 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import com.patmanak.contako.data.proton.FileAccountOwnerStorage
 
 class SyncDiagnosticJournalTest {
     @get:Rule val temporary = TemporaryFolder()
     private val time = 1_792_320_000_000L
+
+    @Test fun firstReportAfterAccountChangeExcludesPreviousOwnerFromMemoryAndDisk() = runBlocking {
+        val keyA = "a".repeat(64)
+        val keyB = "b".repeat(64)
+        val oldFailure = SanitizedDiagnosticEvent.SyncException(SyncPassExceptionCategory.DATABASE)
+        val oldBuffer = SyncDiagnosticBuffer().apply { record(oldFailure) }
+        val journalDirectory = temporary.newFolder("diagnostics")
+        val oldSnapshot = oldBuffer.snapshot(JournalStorage.AVAILABLE)
+        SyncJournalFile(File(journalDirectory, "journal.txt")).write(oldSnapshot)
+        SyncJournalFile(File(journalDirectory, keyA + ".txt")).write(oldSnapshot)
+        val ownerFile = temporary.newFile("owner").apply { writeText("synthetic-a") }
+        val scope = CoroutineScope(Job())
+        try {
+            val journal = AccountDiagnosticJournal()
+            journal.initialize(journalDirectory, scope)
+            val owner = FileAccountOwnerStorage(ownerFile) { id, fresh ->
+                journal.selectOwner(when (id) { "synthetic-a" -> keyA; "synthetic-b" -> keyB; else -> null }, fresh)
+            }
+            owner.read()
+            assertTrue(report(journal.snapshot()).contains("failure:DATABASE"))
+            owner.write("synthetic-a") // Same-owner reauthentication keeps the current evidence.
+            assertTrue(report(journal.snapshot()).contains("failure:DATABASE"))
+            InvestigationTrace.record(oldFailure)
+            owner.clear()
+            assertTrue(InvestigationTrace.snapshot().isEmpty())
+            assertFalse(File(journalDirectory, keyA + ".txt").exists())
+            // Simulate stale on-disk history after a interrupted removal in a previous installation.
+            SyncJournalFile(File(journalDirectory, keyB + ".txt")).write(oldSnapshot)
+            owner.write("synthetic-b")
+            val firstReport = report(journal.snapshot())
+            assertFalse(firstReport.contains("failure:DATABASE"))
+            assertFalse(firstReport.contains(keyB))
+            assertNull(journal.snapshot().lastFailure)
+
+            val afterRestart = AccountDiagnosticJournal()
+            afterRestart.initialize(journalDirectory, scope)
+            afterRestart.selectOwner(keyB)
+            assertFalse(report(afterRestart.snapshot()).contains("failure:DATABASE"))
+        } finally {
+            scope.cancel()
+        }
+    }
 
     @Test fun timestampsAndMonotonicOffsetsRetainTheFailureBoundaryAndFieldKind() {
         var wall = time

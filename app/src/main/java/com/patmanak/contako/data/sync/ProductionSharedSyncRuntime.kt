@@ -102,87 +102,30 @@ internal data class ProductionSyncDependencies(
     val eventResources: com.patmanak.contako.data.proton.ProtonContactEventResourceGateway? = null,
 )
 
-/** Production composition only wires dormant gateways; I/O starts when the shared runner executes. */
-internal fun composeProductionSharedSyncRuntime(
-    context: Context,
-    database: ContakoDatabase,
-    proton: ProtonGateCRuntime,
-    runnerScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-    stopScheduling: () -> Unit = {},
-    passStageObserver: SyncPassStageObserver = SyncPassStageObserver { },
-    androidStageResultObserver: AndroidSyncStageResultObserver =
-        AndroidSyncStageResultObserver { _, _ -> },
-    projectionReplanObserver: AndroidProjectionReplanObserver = AndroidProjectionReplanObserver { },
-    providerProjectionReplanObserver: AndroidProviderProjectionReplanObserver =
-        AndroidProviderProjectionReplanObserver { },
-    remoteContactActionRequiredObserver: RemoteContactActionRequiredObserver =
-        RemoteContactActionRequiredObserver { _, _, _ -> },
-    mutationActionRequiredObserver: MutationActionRequiredObserver =
-        MutationActionRequiredObserver { },
-    androidIngestActionRequiredObserver: AndroidIngestActionRequiredObserver =
-        AndroidIngestActionRequiredObserver { },
-    androidIngestReplanObserver: AndroidIngestReplanObserver = AndroidIngestReplanObserver { },
-    androidGroupCommitRepairObserver: RoomAndroidGroupCommitRepairObserver =
-        RoomAndroidGroupCommitRepairObserver { },
-    existingContactPlanRepairObserver: AndroidExistingContactPlanRepairObserver =
-        AndroidExistingContactPlanRepairObserver { },
-    existingContactCommitRepairObserver: RoomAndroidUnifiedCommitRepairObserver =
-        RoomAndroidUnifiedCommitRepairObserver { },
-    existingContactCommitReplanObserver: RoomAndroidUnifiedCommitReplanObserver =
-        RoomAndroidUnifiedCommitReplanObserver { },
-    membershipLedgerStaleObserver: RoomAndroidMembershipLedgerStaleObserver =
-        RoomAndroidMembershipLedgerStaleObserver { },
-    canonicalContactRejectionObserver: AndroidCanonicalContactRejectionObserver =
-        AndroidCanonicalContactRejectionObserver { },
-    projectionRepairObserver: AndroidProjectionRepairObserver = AndroidProjectionRepairObserver { },
-    syncRunnerObserver: com.patmanak.contako.domain.sync.SyncRunnerObserver = object : com.patmanak.contako.domain.sync.SyncRunnerObserver {},
-    remoteGroupFailureObserver: (GatewayFailureCategory) -> Unit = {},
-): ProductionSharedSyncRuntime {
+/** Bind the maintained Proton peer to the shared account-scoped sync engine. */
+internal fun productionSyncDependencies(proton: ProtonGateCRuntime): ProductionSyncDependencies {
     val gateD = proton.gateD
-    return composeProductionSharedSyncRuntime(
-        context,
-        database,
-        ProductionSyncDependencies(
-            proton.accountScope,
-            proton.session,
-            gateD.inventory,
-            gateD.verifiedCards,
-            gateD.contactMutations,
-            gateD.groups,
-            gateD.emailLabels,
-            gateD.membershipReader,
-            proton.session as ProtonLocalSessionCleanupGateway,
-            events = gateD.events,
-            eventResources = gateD.eventResources,
-            existence = gateD.existence,
-            releaseOwnerAfterLocalDataCleared = proton.releaseOwnerAfterLocalDataCleared,
-            invalidateGroupCapabilities = { proton.invalidateGroupCapabilities(
-                com.patmanak.contako.data.proton.ContactGroupCapabilityInvalidationReason.MANUAL_REFRESH) },
-            canCleanOwnedScope = proton.canCleanOwnedScope,
-            localOwnerIdentity = proton.localOwnerIdentity,
-            hasNoCoreAccount = proton.hasNoCoreAccount,
-            isAccountReady = { proton.readyOwnerUserId() != null },
-            capabilityInvalidationGeneration = proton.capabilityInvalidationGeneration,
-        ),
-        runnerScope,
-        stopScheduling,
-        passStageObserver,
-        androidStageResultObserver,
-        projectionReplanObserver,
-        providerProjectionReplanObserver,
-        remoteContactActionRequiredObserver,
-        mutationActionRequiredObserver,
-        androidIngestActionRequiredObserver,
-        androidIngestReplanObserver,
-        androidGroupCommitRepairObserver,
-        existingContactPlanRepairObserver,
-        existingContactCommitRepairObserver,
-        existingContactCommitReplanObserver,
-        membershipLedgerStaleObserver,
-        canonicalContactRejectionObserver,
-        projectionRepairObserver,
-        syncRunnerObserver,
-        remoteGroupFailureObserver,
+    return ProductionSyncDependencies(
+        proton.accountScope,
+        proton.session,
+        gateD.inventory,
+        gateD.verifiedCards,
+        gateD.contactMutations,
+        gateD.groups,
+        gateD.emailLabels,
+        gateD.membershipReader,
+        proton.session as ProtonLocalSessionCleanupGateway,
+        events = gateD.events,
+        eventResources = gateD.eventResources,
+        existence = gateD.existence,
+        releaseOwnerAfterLocalDataCleared = proton.releaseOwnerAfterLocalDataCleared,
+        invalidateGroupCapabilities = { proton.invalidateGroupCapabilities(
+            com.patmanak.contako.data.proton.ContactGroupCapabilityInvalidationReason.MANUAL_REFRESH) },
+        canCleanOwnedScope = proton.canCleanOwnedScope,
+        localOwnerIdentity = proton.localOwnerIdentity,
+        hasNoCoreAccount = proton.hasNoCoreAccount,
+        isAccountReady = { proton.readyOwnerUserId() != null },
+        capabilityInvalidationGeneration = proton.capabilityInvalidationGeneration,
     )
 }
 
@@ -381,7 +324,8 @@ internal fun composeProductionSharedSyncRuntime(
                     GatewayFailureCategory.RATE_LIMITED,
                     GatewayFailureCategory.REMOTE_SERVICE_FAILURE,
                     -> SyncPrerequisiteState.OFFLINE
-                    GatewayFailureCategory.AUTHENTICATION_REQUIRED, GatewayFailureCategory.HUMAN_VERIFICATION_REQUIRED,
+                    GatewayFailureCategory.AUTHENTICATION_REQUIRED, GatewayFailureCategory.SIGN_IN_RESTRICTED,
+                    GatewayFailureCategory.HUMAN_VERIFICATION_REQUIRED,
                     GatewayFailureCategory.UNSUPPORTED_AUTHENTICATION, GatewayFailureCategory.CLIENT_IDENTITY_REJECTED,
                     GatewayFailureCategory.ACCOUNT_ALREADY_CONNECTED -> SyncPrerequisiteState.AUTHENTICATION_REQUIRED
                     else -> SyncPrerequisiteState.LOCAL_FAILURE
@@ -597,7 +541,9 @@ private fun exactBoundAccountResolver(
                     account,
                 )
             }
-        } catch (_: Throwable) {
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
             null
         }
         runner.takeIf {

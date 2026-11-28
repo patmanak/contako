@@ -34,6 +34,7 @@ class AuthenticationCapturePolicyTest {
                 AuthenticationDestination.CODE,
                 AuthenticationDestination.PASSWORD,
                 AuthenticationDestination.SECURITY_KEY_UNSUPPORTED,
+                AuthenticationDestination.SIGN_IN_RESTRICTED,
                 AuthenticationDestination.HUMAN_VERIFICATION_UNAVAILABLE,
             ),
             cleanupDestinations,

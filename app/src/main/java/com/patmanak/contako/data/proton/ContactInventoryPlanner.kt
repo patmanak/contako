@@ -15,6 +15,16 @@ import com.patmanak.contako.data.gateway.ValidatedCompleteInventory
 /** Durable account-scoped seam implemented by the app-private Room database. */
 internal interface ContactInventoryCheckpointStore {
     suspend fun load(account: AccountScope): VersionedContactInventoryCheckpoint?
+    suspend fun loadHeader(account: AccountScope): VersionedContactInventoryHeader? = load(account)?.header(account)
+
+    /** Advance an unchanged event interval without replacing any inventory entries. */
+    suspend fun advanceCursor(account: AccountScope, header: VersionedContactInventoryHeader, nextCursor: String): Boolean {
+        require(account == header.account)
+        val current = load(account) ?: return false
+        if (current.generation != header.generation) return false
+        return compareAndSet(account, current.generation, ContactInventoryCheckpoint(current.checkpoint.entries, nextCursor,
+            current.checkpoint.eventStrategyVersion, current.checkpoint.lastFullScanAtEpochMillis, emptySet()))
+    }
 
     /** Atomic account-scoped compare-and-set; false means that this plan is stale and MUST be replayed. */
     suspend fun compareAndSet(
@@ -31,20 +41,46 @@ internal class VersionedContactInventoryCheckpoint(
     init {
         require(generation >= 0)
     }
+
+    fun header(account: AccountScope) = VersionedContactInventoryHeader(account, generation, checkpoint.eventState, checkpoint.entries.size)
 }
+
+internal data class ContactInventoryEventState(
+    val eventCursor: String?, val eventStrategyVersion: Int, val lastFullScanAtEpochMillis: Long?,
+) {
+    init {
+        eventCursor?.let(::validateContactEventCursor)
+        require(eventStrategyVersion >= 0)
+        require(lastFullScanAtEpochMillis == null || lastFullScanAtEpochMillis >= 0)
+    }
+    override fun toString() = "ContactInventoryEventState(REDACTED)"
+}
+
+/** Header metadata and count only; this type cannot provide a collection baseline for reconciliation. */
+internal class VersionedContactInventoryHeader(
+    val account: AccountScope, val generation: Long, val checkpoint: ContactInventoryEventState, val entryCount: Int,
+) {
+    init {
+        require(generation >= 0 && entryCount in 0..com.patmanak.contako.data.gateway.ContactInventoryPage.MAX_INVENTORY_TOTAL)
+    }
+}
+
+internal fun ContactEventsDelta.hasNoResourceChanges() = !refreshAll &&
+    changedContacts.isEmpty() && deletedContacts.isEmpty() && changedEmails.isEmpty() && deletedEmails.isEmpty() &&
+    changedGroups.isEmpty() && deletedGroups.isEmpty()
 
 internal class ContactInventoryCheckpoint(
     entries: List<ContactInventoryBaseline>,
     val eventCursor: String? = null,
     val eventStrategyVersion: Int = 0,
     val lastFullScanAtEpochMillis: Long? = null,
+    /** Null replaces the inventory. A delta changes only these entries under its generation CAS. */
+    val changedEntryIds: Set<RemoteContactId>? = null,
 ) {
     val entries: List<ContactInventoryBaseline> = entries.sortedBy { it.id.value }
+    val eventState = ContactInventoryEventState(eventCursor, eventStrategyVersion, lastFullScanAtEpochMillis)
 
     init {
-        eventCursor?.let(::validateContactEventCursor)
-        require(eventStrategyVersion >= 0)
-        require(lastFullScanAtEpochMillis == null || lastFullScanAtEpochMillis >= 0)
         require(this.entries.size <= com.patmanak.contako.data.gateway.ContactInventoryPage.MAX_INVENTORY_TOTAL)
         require(this.entries.map(ContactInventoryBaseline::id).distinct().size == this.entries.size)
     }
@@ -121,7 +157,8 @@ internal class ContactInventoryPlan private constructor(
     fun withEventState(cursor: String?, strategyVersion: Int, lastFullScanAtEpochMillis: Long?): ContactInventoryPlan {
         require(completedSource == null)
         return pending(account, expectedCheckpointGeneration, hydrate, labelOnly, deleted,
-            ContactInventoryCheckpoint(nextCheckpoint.entries, cursor, strategyVersion, lastFullScanAtEpochMillis))
+            ContactInventoryCheckpoint(nextCheckpoint.entries, cursor, strategyVersion, lastFullScanAtEpochMillis,
+                nextCheckpoint.changedEntryIds))
     }
 
     fun completedAfterDurableReconciliation(
@@ -187,8 +224,21 @@ internal class StaleContactInventoryPlan : IllegalStateException()
 internal class PersistentContactInventoryPlanner(
     private val checkpointStore: ContactInventoryCheckpointStore,
 ) {
-    suspend fun eventCursor(account: AccountScope): String? = checkpointStore.load(account)?.checkpoint?.eventCursor
-    suspend fun checkpoint(account: AccountScope): VersionedContactInventoryCheckpoint? = checkpointStore.load(account)
+    suspend fun eventCursor(account: AccountScope): String? = checkpointStore.loadHeader(account)?.checkpoint?.eventCursor
+    suspend fun header(account: AccountScope): VersionedContactInventoryHeader? = checkpointStore.loadHeader(account)
+
+    suspend fun checkpoint(account: AccountScope, header: VersionedContactInventoryHeader): VersionedContactInventoryCheckpoint {
+        require(account == header.account)
+        val full = checkpointStore.load(account)
+        if (full == null || full.generation != header.generation || full.checkpoint.eventState != header.checkpoint ||
+            full.checkpoint.entries.size != header.entryCount) throw StaleContactInventoryPlan()
+        return full
+    }
+
+    suspend fun advanceUnchangedCursor(account: AccountScope, header: VersionedContactInventoryHeader, events: ContactEventsDelta) {
+        require(account == header.account && header.checkpoint.eventCursor != null && events.hasNoResourceChanges())
+        if (!checkpointStore.advanceCursor(account, header, events.nextCursor)) throw StaleContactInventoryPlan()
+    }
 
     suspend fun plan(
         account: AccountScope,
@@ -196,8 +246,9 @@ internal class PersistentContactInventoryPlanner(
         forceHydration: Boolean = false,
         events: ContactEventsDelta? = null,
         identityRepairContacts: Set<RemoteContactId> = emptySet(),
+        locallyBound: Set<RemoteContactId> = emptySet(),
     ): ContactInventoryPlan {
-        return planSnapshot(account, inventory, checkpointStore.load(account), forceHydration, events, identityRepairContacts)
+        return planSnapshot(account, inventory, checkpointStore.load(account), forceHydration, events, identityRepairContacts, locallyBound)
     }
 
     fun planSnapshot(
@@ -207,6 +258,7 @@ internal class PersistentContactInventoryPlanner(
         forceHydration: Boolean = false,
         events: ContactEventsDelta? = null,
         identityRepairContacts: Set<RemoteContactId> = emptySet(),
+        locallyBound: Set<RemoteContactId> = emptySet(),
     ): ContactInventoryPlan {
         requireAuthoritative(inventory)
         val previous = loadedCheckpoint?.checkpoint?.entries.orEmpty().associateBy(ContactInventoryBaseline::id)
@@ -248,7 +300,7 @@ internal class PersistentContactInventoryPlanner(
         // checkpoint. Its later deletion still needs the normal targeted absence proof.
         // A local creation may have been acknowledged after the last inventory checkpoint.
         // Its subsequent explicit remote deletion must not disappear during a full-read fallback.
-        val deleted = (previous.keys + identityRepairContacts + events?.deletedContacts.orEmpty()) - current.keys
+        val deleted = (previous.keys + locallyBound + identityRepairContacts + events?.deletedContacts.orEmpty()) - current.keys
         val checkpoint = ContactInventoryCheckpoint(current.values.toList(), events?.nextCursor ?: loadedCheckpoint?.checkpoint?.eventCursor)
         return ContactInventoryPlan.pending(
             account,
@@ -280,7 +332,8 @@ internal class PersistentContactInventoryPlanner(
             (updated.map { it.id }.toSet() + identityRepairContacts).intersect(current.keys),
             emptySet(), deleted,
             ContactInventoryCheckpoint(current.values.toList(), events.nextCursor,
-                snapshot.checkpoint.eventStrategyVersion, snapshot.checkpoint.lastFullScanAtEpochMillis))
+                snapshot.checkpoint.eventStrategyVersion, snapshot.checkpoint.lastFullScanAtEpochMillis,
+                updated.mapTo(mutableSetOf()) { it.id } + deleted))
     }
 
     /** Called only after every planned hydration/deletion/label reconciliation commits durably. */

@@ -132,7 +132,8 @@ internal data class DirectoryContactRow(
  */
 internal fun sameContactContent(left: CanonicalContact, right: CanonicalContact): Boolean =
     left.firstName == right.firstName && left.lastName == right.lastName &&
-        left.displayName == right.displayName && contentOccurrences(left) == contentOccurrences(right)
+        left.displayName == right.displayName && left.isFavorite == right.isFavorite &&
+        contentOccurrences(left) == contentOccurrences(right)
 
 private fun contentOccurrences(contact: CanonicalContact): Map<ContentOccurrence, Int> = contact.values
     .groupBy(ContactValue::kind).values.flatMap { family ->

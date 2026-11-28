@@ -1,6 +1,7 @@
 package com.patmanak.contako.data.sync
 
 import com.patmanak.contako.data.gateway.GatewayFailureCategory
+import com.patmanak.contako.data.gateway.requiresMutationReconciliationBeforeReplay
 
 enum class RemoteMutationOperation { CREATE, UPDATE, DELETE, ASSIGNMENTS }
 
@@ -38,10 +39,12 @@ class MutationRetryPolicy(
         previousAttemptCount: Int,
         nowEpochMillis: Long,
         retryAfterMillis: Long? = null,
+        dispatched: Boolean = true,
     ): RetryDecision {
         require(previousAttemptCount >= 0)
         require(retryAfterMillis == null || retryAfterMillis >= 0)
         if (category == GatewayFailureCategory.CANCELLED) return RetryDecision.Cancelled
+        val ambiguousDelivery = dispatched && category.requiresMutationReconciliationBeforeReplay()
         // HTTP 404 is not account/ID-scoped absence proof. Preserve the delete and let
         // the next preparation obtain structured existence proof before acknowledgement.
         val unverifiedDeleteAbsence = category == GatewayFailureCategory.NOT_FOUND &&
@@ -51,7 +54,7 @@ class MutationRetryPolicy(
         if (previousAttemptCount >= maximumAutomaticAttempts) {
             if (category !in DAILY_RETRYABLE) return RetryDecision.ActionRequired
             return RetryDecision.Exhausted(nowEpochMillis,
-                saturatingAdd(nowEpochMillis, retryAfterMillis ?: 0L), category in AMBIGUOUS_DELIVERY)
+                saturatingAdd(nowEpochMillis, retryAfterMillis ?: 0L), ambiguousDelivery)
         }
         val attempt = previousAttemptCount + 1
         val exponent = (attempt - 1).coerceAtMost(62)
@@ -66,7 +69,7 @@ class MutationRetryPolicy(
         return RetryDecision.RetryAt(
             attemptCount = attempt,
             nextEligibleEpochMillis = saturatingAdd(nowEpochMillis, delay),
-            reconcileBeforeReplay = category in AMBIGUOUS_DELIVERY || unverifiedDeleteAbsence,
+            reconcileBeforeReplay = ambiguousDelivery || unverifiedDeleteAbsence,
         )
     }
 
@@ -82,12 +85,6 @@ class MutationRetryPolicy(
             GatewayFailureCategory.NETWORK_UNAVAILABLE,
             GatewayFailureCategory.TIMEOUT,
             GatewayFailureCategory.RATE_LIMITED,
-            GatewayFailureCategory.REMOTE_SERVICE_FAILURE,
-            GatewayFailureCategory.UNKNOWN,
-        )
-        private val AMBIGUOUS_DELIVERY = setOf(
-            GatewayFailureCategory.NETWORK_UNAVAILABLE,
-            GatewayFailureCategory.TIMEOUT,
             GatewayFailureCategory.REMOTE_SERVICE_FAILURE,
             GatewayFailureCategory.UNKNOWN,
         )

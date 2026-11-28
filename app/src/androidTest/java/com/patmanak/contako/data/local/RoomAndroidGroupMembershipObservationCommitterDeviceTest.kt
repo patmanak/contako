@@ -343,6 +343,82 @@ class RoomAndroidGroupMembershipObservationCommitterDeviceTest {
     }
 
     @Test
+    fun noteWhilePreferredEmailAwaitsProjectionPreservesBothMembershipSets() = runBlocking {
+        val fixture = seed(canonicalGroupIds = setOf(GROUP_B), previousGroupId = GROUP_B)
+        val before = requireNotNull(database.contactDao().get(ACCOUNT.value, CONTACT_ID)).toDomain()
+        val mapper = CanonicalAndroidContactMapper()
+        val baseline = mapper.project(before)
+        val canonical = repository.saveContact(before.copy(values = before.values.map { value ->
+            value.copy(isPrimary = value.id == SECONDARY_EMAIL_ID,
+                metadata = value.metadata + ("vcardPref" to if (value.id == SECONDARY_EMAIL_ID) "1" else "2"))
+        })).requireSaved()
+        val observed = baseline.copy(rows = baseline.rows + AndroidContactRow(AndroidValueIdentity("native-note"),
+            AndroidRowKind.NOTE, value = "new note"))
+        val groups = database.contactGroupDao().getAll(ACCOUNT.value)
+        val membership = fixture.command.copy(
+            expectedCanonicalContactRevision = canonical.revision,
+            expectedCanonicalGroupStates = groups.map { RoomExpectedContactGroupState(it.group.id, it.group.revision, it.group.isDeleted) },
+            expectedAndroidGroupBindings = fixture.command.expectedAndroidGroupBindings.filter { it.canonicalGroupId == GROUP_B },
+            observedSnapshot = membershipSnapshot(GROUP_B), retainProjectedEmail = true,
+        )
+        val command = RoomAndroidUnifiedObservationCommand(
+            requireNotNull(RoomAndroidProjectionLedger(database).load(ACCOUNT, CONTACT_ID)), LOCATOR, 8,
+            canonical.revision, mapper.applyControlledDelta(canonical, baseline, observed), observed, membership,
+        )
+        val unified = unifiedCommitter()
+        // While the physical email context is stale, actual group edits must not be misattributed.
+        assertEquals(RoomAndroidUnifiedObservationResult.RepairRequired, unified.commit(command.copy(
+            membership = membership.copy(observedSnapshot = membershipSnapshot(GROUP_A)),
+        )))
+        assertEquals(canonical, requireNotNull(database.contactDao().get(ACCOUNT.value, CONTACT_ID)).toDomain())
+        assertTrue(unified.commit(command) is RoomAndroidUnifiedObservationResult.Applied)
+        val updated = requireNotNull(database.contactDao().get(ACCOUNT.value, CONTACT_ID)).toDomain()
+        assertEquals(canonical.valuesOf(ContactValueKind.EMAIL), updated.valuesOf(ContactValueKind.EMAIL))
+        assertEquals("new note", updated.valuesOf(ContactValueKind.NOTE).single().value)
+        assertEquals(groups.associate { it.group.id to it.memberships.toSet() },
+            database.contactGroupDao().getAll(ACCOUNT.value).associate { it.group.id to it.memberships.toSet() })
+        val retained = requireNotNull(groupDao().getMembership(ACCOUNT.value, CONTACT_ID))
+        assertEquals(EMAIL_ID, retained.preferredEmailValueId)
+        assertEquals(null, retained.canonicalProjectionFingerprint)
+    }
+
+    @Test
+    fun committedOpaqueOnlyEditAllowsExactProviderAcknowledgementAfterRestart() = runBlocking {
+        val fixture = seed(canonicalGroupIds = setOf(GROUP_A), previousGroupId = GROUP_A)
+        val original = requireNotNull(database.contactDao().get(ACCOUNT.value, CONTACT_ID)).toDomain()
+        val mapper = CanonicalAndroidContactMapper()
+        val snapshot = mapper.project(original)
+        val delta = mapper.applyControlledDelta(original, snapshot, snapshot)
+        suspend fun plan(rawVersion: Long): RoomAndroidUnifiedObservationCommand {
+            val ledger = requireNotNull(RoomAndroidProjectionLedger(database).load(ACCOUNT, CONTACT_ID))
+            val account = requireNotNull(database.androidProjectionLedgerDao().getAccount(ACCOUNT.value))
+            val membership = requireNotNull(groupDao().getMembership(ACCOUNT.value, CONTACT_ID))
+            return RoomAndroidUnifiedObservationCommand(ledger, LOCATOR, rawVersion, original.revision, delta, snapshot,
+                fixture.command.copy(expectedAccountRevision = account.revision, expectedContactLedgerRevision = ledger.revision,
+                    expectedMembershipLedgerRevision = membership.revision))
+        }
+        val initial = plan(10)
+        assertTrue(unifiedCommitter().commit(initial) is RoomAndroidUnifiedObservationResult.Applied)
+        database.close()
+        database = ContakoDatabase.create(context, DATABASE_NAME)
+        repository = RoomContactRepository(database)
+        val replay = plan(10)
+        assertEquals(RoomAndroidUnifiedObservationResult.AwaitingProviderAcknowledgement, unifiedCommitter().commit(replay))
+        assertEquals(replay.contactLedger, RoomAndroidProjectionLedger(database).load(ACCOUNT, CONTACT_ID))
+        assertEquals(original, requireNotNull(database.contactDao().get(ACCOUNT.value, CONTACT_ID)).toDomain())
+        // A later native edit has another version. It cannot use the interrupted version's receipt.
+        val note = snapshot.copy(rows = snapshot.rows + AndroidContactRow(AndroidValueIdentity("later-note"), AndroidRowKind.NOTE, value = "later"))
+        val changed = plan(11).copy(contactSnapshot = note, contactDelta = mapper.applyControlledDelta(original, snapshot, note))
+        assertTrue(unifiedCommitter().commit(changed) is RoomAndroidUnifiedObservationResult.Applied)
+        assertEquals("later", requireNotNull(database.contactDao().get(ACCOUNT.value, CONTACT_ID)).toDomain()
+            .valuesOf(ContactValueKind.NOTE).single().value)
+    }
+
+    private fun unifiedCommitter() = RoomAndroidUnifiedObservationCommitter(database,
+        RoomAndroidObservationCommitter(ACCOUNT, RoomAndroidProjectionLedger(database),
+            RoomAndroidCanonicalMutationStore(database, ACCOUNT, repository)), committer())
+
+    @Test
     fun nativeNoteWithUnchangedMembershipsAcceptsOwnGroupRevisionsButRejectsAStalePlan() = runBlocking {
         for (concurrentGroupEdit in listOf(false, true)) {
             if (concurrentGroupEdit) resetDatabase()

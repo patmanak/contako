@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="contact_favorite">Favori</string>
+    <string name="contact_not_favorite">Hors des favoris</string>
+    <string name="directory_favorites">Favoris</string>
     <string name="sync_android_issues_title">Problèmes avec les contacts du téléphone</string>
     <string name="sync_android_issues_body">Certaines modifications n’ont pas pu être échangées avec Android. Les contacts concernés sont listés ci-dessous.</string>
     <string name="sync_android_read_failed">Les modifications du téléphone n’ont pas pu être lues. Elles restent enregistrées dans les contacts Android.</string>
@@ -52,7 +55,10 @@
     <string name="auth_human_title">Terminer la vérification Proton</string>
     <string name="auth_human_webview_update">Mettez à jour Android System WebView pour terminer la vérification Proton, puis revenez et réessayez de vous connecter.</string>
     <string name="auth_human_unavailable">Cette version de Contako ne peut pas ouvrir la vérification demandée par Proton en toute sécurité. La connexion a été interrompue.</string>
+    <string name="auth_restricted_title">Connexion bloquée par Proton</string>
+    <string name="auth_restricted_body">Consultez l’état de votre compte sur le site de Proton.</string>
     <string name="auth_back_to_sign_in">Retour à la connexion</string>
+    <string name="protected_storage_unavailable">Le stockage sécurisé est indisponible. Déverrouillez votre appareil et réessayez.</string>
     <string name="nav_contacts">Contacts</string>
     <string name="nav_groups">Groupes</string>
     <string name="nav_sync">Synchronisation</string>
@@ -370,6 +376,7 @@
     <string name="about_license_summary">© 2026 Patmanak · GPL-3.0-or-later.\nContako utilise Proton Core, AndroidX et d’autres bibliothèques libres sous leurs licences respectives. Les noms et logos Proton appartiennent à leurs propriétaires.</string>
     <string name="about_license_details">Licences et attributions</string>
     <string name="error_stale_contact_edit">Ce contact a changé ailleurs. Votre brouillon est conservé. Rouvrez le contact avant de réappliquer vos modifications.</string>
+    <string name="error_stale_group_edit">Ce groupe a changé. Rouvrez-le avant de réappliquer vos modifications.</string>
     <string name="error_group_operation_unavailable">Proton refuse actuellement certaines opérations sur les groupes pour ce compte. Les contacts restent modifiables.</string>
     <string name="sync_alert_title">Alertes de synchronisation</string>
     <string name="sync_alert_body">Ouvrez Contako pour consulter un problème de synchronisation.</string>

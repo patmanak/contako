@@ -22,6 +22,12 @@ current scope take precedence over obsolete campaign procedure.
 
 ## Verify the behavior that changed
 
+Pull requests and pushes to `main` run [Android checks](../.github/workflows/android-checks.yml).
+The workflow builds Proton cryptography from source, verifies its checksums,
+runs the JVM suite and Android lint, and checks the exported Room schemas.
+A Proton Core update that changes the session schema MUST include a migration
+and pass `ProtonSessionSchemaMigrationDeviceTest` on a physical test device.
+
 Before a first Gradle build, follow the [Android build prerequisites](../app/README.md#development-checks)
 and generate the [source-built Proton cryptography bundle](../app/native/golib/README.md).
 Gradle rejects missing, stale or checksum-mismatched native artifacts.

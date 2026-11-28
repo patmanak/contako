@@ -11,10 +11,36 @@ import org.junit.Test
 
 /** Controlled remote/local peers: these cases qualify orchestration, not Proton or an OEM. */
 class EventDrivenRemoteSyncTest {
+    @Test fun deletionBetweenFirstImportAndCheckpointIsConfirmedBeforeAdvancing() = runTest {
+        val f = Fixture()
+        f.local.clear()
+        f.checkpoint = null
+        f.failCheckpoint = true
+        assertEquals(RemoteContactStageResult.LocalPersistenceFailure, f.pass())
+        assertNull(f.checkpoint)
+        assertEquals(setOf(A, B), f.local.keys)
+        val survivor = f.local.getValue(B)
+        f.metadata.remove(A)
+        f.cards.remove(A)
+        f.failCheckpoint = false
+        f.presenceFailure = GatewayFailureCategory.TIMEOUT
+        assertTrue(f.pass() is RemoteContactStageResult.RetryWaiting)
+        assertNull(f.checkpoint)
+        assertTrue(A in f.local)
+        f.presenceFailure = null
+        f.clearReads()
+        assertTrue(f.pass() is RemoteContactStageResult.Success)
+        assertEquals(listOf(A), f.existenceReads)
+        assertEquals(mapOf(B to survivor), f.local)
+        assertEquals("cursor-next", f.header().eventCursor)
+    }
+
     @Test fun unchangedPassDoesNotEnumerateOrReadCardsAndSharesOneEventInterval() = runTest {
         val f = Fixture()
         val original = f.local.toMap()
-        assertTrue(f.pass() is RemoteContactStageResult.Success)
+        assertEquals(RemoteContactStageResult.Success(2, 0, 0, 0), f.pass())
+        assertEquals(1, f.checkpointHeaderReads)
+        assertEquals(0, f.checkpointEntryReads)
         assertEquals(listOf("cursor-old"), f.eventReads)
         assertEquals(0, f.inventoryReads)
         assertEquals(0, f.groupListReads)
@@ -33,6 +59,8 @@ class EventDrivenRemoteSyncTest {
         f.cards[A] = contact(A, "Private note: Straße, Maël, 東京.")
         f.delta = delta(changed = setOf(A))
         assertTrue(f.pass() is RemoteContactStageResult.Success)
+        assertEquals(1, f.checkpointHeaderReads)
+        assertEquals(1, f.checkpointEntryReads)
         assertEquals(listOf(A), f.metadataReads)
         assertEquals(listOf(A), f.cardReads)
         assertEquals(f.cards.getValue(A), f.local[A])
@@ -269,6 +297,48 @@ class EventDrivenRemoteSyncTest {
         assertEquals(1, f.header().eventStrategyVersion)
     }
 
+    @Test fun replayedGroupCreationReconcilesMembersAfterInventoryFailureAndThenResumesDeltas() = runTest {
+        val f = Fixture(listOf(metadata(A, listOf("member" to emptyList())), metadata(B)))
+        val added = RemoteGroupId("new-group")
+        val emailValue = ContactValue("v", ContactValueKind.EMAIL, "member@example.test", order = 0,
+            metadata = mapOf(PROTON_EMAIL_ID_KEY to "member", PROTON_GROUP_IDS_KEY to added.value))
+        f.remoteGroups[added] = RemoteContactGroup(added, "New group", null)
+        f.metadata[A] = metadata(A, listOf("member" to listOf(added)))
+        f.cards[A] = contact(A).copy(values = listOf(emailValue))
+        f.delta = delta(changedGroups = setOf(added))
+        f.inventoryFailure = GatewayFailureCategory.NETWORK_UNAVAILABLE
+        assertTrue(f.pass() is RemoteContactStageResult.RetryWaiting)
+        assertTrue(added in f.localGroups)
+        assertEquals("cursor-old", f.header().eventCursor)
+        assertEquals(EventDrivenRemoteReadSession.GROUP_RESCAN_REQUIRED, f.header().eventStrategyVersion)
+
+        f.inventoryFailure = null
+        f.clearReads()
+        assertTrue(f.pass() is RemoteContactStageResult.Success)
+        assertEquals(1, f.inventoryReads)
+        assertEquals(listOf(A), f.cardReads)
+        assertEquals(added.value, f.local.getValue(A).valuesOf(ContactValueKind.EMAIL).single().metadata[PROTON_GROUP_IDS_KEY])
+        assertEquals("cursor-next", f.header().eventCursor)
+        assertEquals(EventDrivenRemoteReadSession.STRATEGY_VERSION, f.header().eventStrategyVersion)
+
+        f.delta = delta()
+        f.clearReads()
+        assertTrue(f.pass() is RemoteContactStageResult.Success)
+        assertEquals(0, f.inventoryReads)
+        assertEquals(0, f.groupListReads)
+    }
+
+    @Test fun interruptedGroupDeletionReadsTheCurrentLabelEvenWithoutAnEvent() = runTest {
+        val f = Fixture()
+        f.interruptedDeletes += G
+        f.remoteGroups[G] = RemoteContactGroup(G, "Renamed on Proton", null)
+        assertTrue(f.pass() is RemoteContactStageResult.Success)
+        assertEquals(listOf(setOf(G)), f.targetedGroupReads)
+        assertEquals(f.remoteGroups[G], f.localGroups[G])
+        assertEquals(0, f.groupListReads)
+        assertEquals(0, f.inventoryReads)
+    }
+
     @Test fun obligationOutsideCheckpointMustBeLookedUpRatherThanInferredDeleted() = runTest {
         val f = Fixture(listOf(metadata(B)))
         f.pending += A
@@ -399,6 +469,28 @@ class EventDrivenRemoteSyncTest {
         assertEquals(RemoteContactStageResult.StalePlan, f.pass())
         assertEquals("winner-cursor", f.header().eventCursor)
         assertEquals(8L, f.checkpoint!!.generation)
+    }
+
+    @Test fun headerRaceCannotConsumeAnEmptyIntervalOrReadChangedResourcesAgainstAnotherGeneration() = runTest {
+        for (changed in listOf(emptySet(), setOf(A))) {
+            val f = Fixture()
+            f.delta = delta(changed = changed)
+            f.raceOnEvents = true
+            assertEquals(RemoteContactStageResult.StalePlan, f.pass())
+            assertEquals("winner-cursor", f.header().eventCursor)
+            assertTrue(f.cardReads.isEmpty() && f.metadataReads.isEmpty())
+            assertEquals(if (changed.isEmpty()) 0 else 1, f.checkpointEntryReads)
+        }
+    }
+
+    @Test fun cursorOnlyCommitRequiresTheSameAccountAndAnEmptyValidatedInterval() = runTest {
+        val f = Fixture()
+        val header = requireNotNull(f.planner.header(ACCOUNT))
+        assertTrue(runCatching { f.planner.advanceUnchangedCursor(AccountScope("another-account"), header, delta()) }
+            .exceptionOrNull() is IllegalArgumentException)
+        assertTrue(runCatching { f.planner.advanceUnchangedCursor(ACCOUNT, header, delta(changedEmails = setOf(email("changed")))) }
+            .exceptionOrNull() is IllegalArgumentException)
+        assertEquals("cursor-old", f.header().eventCursor)
     }
 
     @Test fun oldStrategyAndExplicitRepairCaptureLatestBeforeFullHydration() = runTest {
@@ -610,6 +702,9 @@ class EventDrivenRemoteSyncTest {
         var cancelAfterCard = false
         var cancelled = false
         var raceOnCanonical = false
+        var raceOnEvents = false
+        var checkpointHeaderReads = 0
+        var checkpointEntryReads = 0
         var canonicalCommits = 0
         var inventoryReads = 0
         var groupListReads = 0
@@ -621,6 +716,7 @@ class EventDrivenRemoteSyncTest {
         val targetedGroupReads = mutableListOf<Set<RemoteGroupId>>()
         val deletions = mutableSetOf<RemoteContactId>()
         val deletedGroups = mutableSetOf<RemoteGroupId>()
+        val interruptedDeletes = mutableSetOf<RemoteGroupId>()
         val pending = mutableSetOf<RemoteContactId>()
         val dispositions = mutableMapOf<RemoteContactId, RemoteHydrationReadDisposition>()
         val sourceChanges = mutableMapOf<RemoteContactId, Boolean>()
@@ -632,7 +728,13 @@ class EventDrivenRemoteSyncTest {
                 "cursor-old", strategy, lastFull))
         }
         val planner = PersistentContactInventoryPlanner(object : ContactInventoryCheckpointStore {
-            override suspend fun load(account: AccountScope) = checkpoint
+            override suspend fun load(account: AccountScope) = checkpoint.also { checkpointEntryReads++ }
+            override suspend fun loadHeader(account: AccountScope) = checkpoint?.header(account).also { checkpointHeaderReads++ }
+            override suspend fun advanceCursor(account: AccountScope, header: VersionedContactInventoryHeader, nextCursor: String): Boolean {
+                val current = checkpoint ?: return false
+                return compareAndSet(account, header.generation, ContactInventoryCheckpoint(current.checkpoint.entries,
+                    nextCursor, header.checkpoint.eventStrategyVersion, header.checkpoint.lastFullScanAtEpochMillis, emptySet()))
+            }
             override suspend fun compareAndSet(account: AccountScope, expectedGeneration: Long?, checkpoint: ContactInventoryCheckpoint): Boolean {
                 if (failCheckpoint) throw IllegalStateException("Synthetic checkpoint failure")
                 if (this@Fixture.checkpoint?.generation != expectedGeneration) return false
@@ -659,6 +761,11 @@ class EventDrivenRemoteSyncTest {
         }
         val session = EventDrivenRemoteReadSession(planner, ProtonContactEventsGateway { _, cursor ->
             eventReads += cursor; trace += if (cursor == null) "events:latest" else "events:delta"
+            if (raceOnEvents) {
+                raceOnEvents = false
+                checkpoint = VersionedContactInventoryCheckpoint(requireNotNull(checkpoint).generation + 1,
+                    ContactInventoryCheckpoint(header().entries, "winner-cursor", 1, START))
+            }
             (if (cursor == null) latestFailure else eventFailure)?.let {
                 return@ProtonContactEventsGateway GatewayOutcome.Failure(it)
             }
@@ -678,6 +785,16 @@ class EventDrivenRemoteSyncTest {
         })
         val groupStage = IncrementalRemoteGroupStage(groupCapabilities, object : RemoteGroupReconciliationStore {
             override suspend fun knownRemoteIds(account: AccountScope) = localGroups.keys.toSet()
+            override suspend fun interruptedDeleteIds(account: AccountScope) = interruptedDeletes.toSet()
+            override suspend fun commitWithMembershipScan(account: AccountScope, expectedGeneration: Long, writeGroups: suspend () -> Unit): Long {
+                val previous = requireNotNull(checkpoint)
+                check(previous.generation == expectedGeneration)
+                writeGroups()
+                val next = expectedGeneration + 1
+                checkpoint = VersionedContactInventoryCheckpoint(next, ContactInventoryCheckpoint(previous.checkpoint.entries,
+                    previous.checkpoint.eventCursor, EventDrivenRemoteReadSession.GROUP_RESCAN_REQUIRED, previous.checkpoint.lastFullScanAtEpochMillis))
+                return next
+            }
             override suspend fun commit(account: AccountScope, groups: AvailableContactGroups) {
                 localGroups.clear(); groups.groups.forEach { localGroups[it.id] = it }
             }
@@ -708,16 +825,23 @@ class EventDrivenRemoteSyncTest {
                 ?: GatewayOutcome.Failure(GatewayFailureCategory.NOT_FOUND)
             if (cancelAfterCard) cancelled = true
             value
-        }, planner, RemoteCanonicalReconciliationStore { _, _, hydrated, labels, deleted ->
-            if (failCanonical) throw IllegalStateException("Synthetic transaction failure")
-            hydrated.forEach { local[it.id] = it.contact }
-            deleted.forEach(local::remove); deletions += deleted; canonicalCommits++
-            if (raceOnCanonical) {
-                raceOnCanonical = false
-                checkpoint = VersionedContactInventoryCheckpoint(8, ContactInventoryCheckpoint(header().entries,
-                    "winner-cursor", 1, START))
+        }, planner, object : RemoteCanonicalReconciliationStore {
+            override suspend fun activeRemoteIds(account: AccountScope) = local.keys.toSet()
+            override suspend fun commit(account: AccountScope, plan: ContactInventoryPlan,
+                hydratedCards: List<VerifiedContactCard>, labelsToReconcile: Set<RemoteContactId>,
+                deletionsToReconcile: Set<RemoteContactId>): CanonicalReconciliationReceipt {
+                if (failCanonical) throw IllegalStateException("Synthetic transaction failure")
+                hydratedCards.forEach { local[it.id] = it.contact }
+                deletionsToReconcile.forEach(local::remove)
+                deletions += deletionsToReconcile
+                canonicalCommits++
+                if (raceOnCanonical) {
+                    raceOnCanonical = false
+                    checkpoint = VersionedContactInventoryCheckpoint(8, ContactInventoryCheckpoint(header().entries,
+                        "winner-cursor", 1, START))
+                }
+                return CanonicalReconciliationReceipt(hydratedCards.map { it.id }.toSet(), labelsToReconcile, deletionsToReconcile)
             }
-            CanonicalReconciliationReceipt(hydrated.map { it.id }.toSet(), labels, deleted)
         }, existenceGateway = ProtonContactExistenceGateway { _, id ->
             existenceReads += id
             presenceFailure?.let { GatewayOutcome.Failure(it) } ?: success(

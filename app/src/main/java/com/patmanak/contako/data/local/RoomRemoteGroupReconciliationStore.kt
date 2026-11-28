@@ -5,6 +5,7 @@ import com.patmanak.contako.data.gateway.AccountScope
 import com.patmanak.contako.data.gateway.AvailableContactGroups
 import com.patmanak.contako.data.gateway.RemoteContactGroup
 import com.patmanak.contako.data.gateway.RemoteGroupId
+import com.patmanak.contako.data.sync.EventDrivenRemoteReadSession
 import com.patmanak.contako.data.sync.RemoteGroupReconciliationStore
 import com.patmanak.contako.domain.model.ContactGroup
 import com.patmanak.contako.domain.model.ContactGroupDefaults
@@ -16,6 +17,23 @@ internal class RoomRemoteGroupReconciliationStore(
 ) : RemoteGroupReconciliationStore {
     override suspend fun knownRemoteIds(account: AccountScope): Set<RemoteGroupId> =
         database.contactGroupDao().knownActiveRemoteIds(account.value).mapTo(mutableSetOf(), ::RemoteGroupId)
+
+    override suspend fun interruptedDeleteIds(account: AccountScope): Set<RemoteGroupId> =
+        database.contactGroupDao().interruptedDeleteRemoteIds(account.value).mapTo(mutableSetOf(), ::RemoteGroupId)
+
+    override suspend fun commitWithMembershipScan(
+        account: AccountScope,
+        expectedGeneration: Long,
+        writeGroups: suspend () -> Unit,
+    ): Long = database.withTransaction {
+        val checkpoints = database.contactInventoryCheckpointDao()
+        val current = requireNotNull(checkpoints.getCheckpoint(account.value))
+        val nextGeneration = Math.addExact(expectedGeneration, 1L)
+        check(checkpoints.compareAndSetGeneration(account.value, expectedGeneration, nextGeneration, current.eventCursor,
+            EventDrivenRemoteReadSession.GROUP_RESCAN_REQUIRED, current.lastFullScanAtEpochMillis) == 1)
+        writeGroups()
+        nextGeneration
+    }
 
     override suspend fun commit(account: AccountScope, groups: AvailableContactGroups) {
         database.withTransaction {
@@ -104,11 +122,12 @@ internal class RoomRemoteGroupReconciliationStore(
                 color = remote.color ?: DEFAULT_COLOR, remoteVersion = fingerprint).toEntity())
             return
         }
-        if (currentIntent.state !in setOf(DurableMutationState.PENDING.name, DurableMutationState.PARTIAL.name)) return
         if (currentIntent.remoteVersion == fingerprint) return
         if (currentIntent.operation == MutationOperation.DELETE.name) {
-            block(group, currentIntent, "GROUP_EDIT_DELETE_RECOVERY_REQUIRED")
-        } else {
+            if (currentIntent.state in setOf(DurableMutationState.PENDING.name, DurableMutationState.IN_FLIGHT.name)) {
+                block(group, currentIntent, "GROUP_EDIT_DELETE_RECOVERY_REQUIRED")
+            }
+        } else if (currentIntent.state in setOf(DurableMutationState.PENDING.name, DurableMutationState.PARTIAL.name)) {
             // No remote group timestamp is comparable, so D-024 deterministically preserves local.
             check(
                 database.outboxDao().updateCheckedRemoteBaseline(

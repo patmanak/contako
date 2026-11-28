@@ -101,6 +101,15 @@ class ProtonAuthenticationFlowPortTest {
     }
 
     @Test
+    fun `a restricted account is directed to Proton and cannot be mistaken for a bad password`() = runTest {
+        val authentication = FakeAuthenticationGateway().apply {
+            nextSignIn = GatewayOutcome.Failure(GatewayFailureCategory.SIGN_IN_RESTRICTED)
+        }
+        val port = ProtonAuthenticationFlowAdapter(account, authentication, FakeSessionGateway())
+        assertSame(AuthenticationStep.SignInRestricted, port.signIn(secret("user"), secret("password")))
+    }
+
+    @Test
     fun `only the closed human verification category reaches the unavailable state`() = runTest {
         val authentication = FakeAuthenticationGateway()
         val port = ProtonAuthenticationFlowAdapter(account, authentication, FakeSessionGateway())

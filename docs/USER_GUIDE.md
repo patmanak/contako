@@ -13,9 +13,12 @@ and invalid values. **Local-only fields** finds custom dates, phonetic names
 and established labels that Proton cannot represent. Pending delivery alone does
 not make data local-only.
 
+**Favorites** shows contacts you have starred in Contako or on the Contako copy
+in Android Contacts. You can change the star in the contact editor.
+
 **Hide alias-only contacts** hides cards containing only emails on known Proton
 Pass/SimpleLogin domains, even when they have names or group memberships.
-A phone, note, photo or other useful field keeps the card visible. Known technical
+A star, phone, note, photo or other useful field keeps the card visible. Known technical
 messaging settings are ignored for this criterion; other unknown fields keep the
 card visible. This option starts disabled and never changes or deletes anything.
 

@@ -7,7 +7,7 @@ import com.patmanak.contako.domain.model.ContactValueKind
 
 enum class ConflictDifference { SAME, LOCAL_ONLY, PROTON_ONLY, DIFFERENT, UNAVAILABLE }
 
-enum class ConflictField { DISPLAY_NAME, FIRST_NAME, LAST_NAME, DELETION, VALUE, PRESERVATION }
+enum class ConflictField { DISPLAY_NAME, FIRST_NAME, LAST_NAME, FAVORITE, DELETION, VALUE, PRESERVATION }
 
 /** Private presentation data only: neither values nor matching identities belong in diagnostics. */
 data class ConflictComparedRow(
@@ -44,6 +44,9 @@ object ContactConflictComparison {
         rows += scalar(ConflictField.DISPLAY_NAME, local.displayName, proton.displayName)
         rows += scalar(ConflictField.FIRST_NAME, local.firstName, proton.firstName)
         rows += scalar(ConflictField.LAST_NAME, local.lastName, proton.lastName)
+        if (local.isFavorite || proton.isFavorite) {
+            rows += scalar(ConflictField.FAVORITE, local.isFavorite.toString(), proton.isFavorite.toString())
+        }
         rows += scalar(ConflictField.DELETION, local.isDeleted.toString(), proton.isDeleted.toString())
         ContactValueKind.entries.forEach { kind ->
             val left = local.valuesOf(kind)

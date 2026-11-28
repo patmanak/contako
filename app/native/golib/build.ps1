@@ -14,7 +14,7 @@ $work = [IO.Path]::GetFullPath($WorkDirectory)
 $go = Join-Path $GoHome 'bin/go.exe'
 if (-not (Test-Path -LiteralPath $go)) { $go = Join-Path $GoHome 'bin/go' }
 if (-not (Test-Path -LiteralPath $go)) { throw 'GO_HOME_INVALID' }
-if ((& $go version) -notmatch '^go version go1\.27\.1 ') { throw 'GO_1_27_1_REQUIRED' }
+if ((& $go version) -notmatch '^go version go1\.27\.4 ') { throw 'GO_1_27_4_REQUIRED' }
 if (-not (Test-Path -LiteralPath (Join-Path $JavaHome 'bin/javac.exe')) -and
     -not (Test-Path -LiteralPath (Join-Path $JavaHome 'bin/javac'))) { throw 'JAVA_HOME_INVALID' }
 $ndkProperties = Join-Path $AndroidNdk 'source.properties'

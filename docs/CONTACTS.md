@@ -1,5 +1,18 @@
 # Contact field mapping
 
+## Favorites
+
+Contako stores a favorite as the single ungrouped property `X-CONTAKO-FAVORITE:1`
+in the encrypted and signed Proton card (type 3). Removing the star removes the
+property. Clear, signed-only and unsigned encrypted cards MUST NOT set a favorite.
+Other clients can preserve this extension without displaying it. A compatible
+edit MUST preserve the other contact fields and per-email group assignments.
+
+Android interoperability uses the owned raw contact’s `STARRED` value. The
+aggregate contact can include independent stars from other accounts. A change
+to the owned star MUST use the same durable mutation and conflict handling as
+other contact edits. Diagnostics MUST NOT include favorite values or lists.
+
 ## Partial email synchronization and generated display names
 
 An invalid locally edited email MUST remain durable by occurrence identity. Other

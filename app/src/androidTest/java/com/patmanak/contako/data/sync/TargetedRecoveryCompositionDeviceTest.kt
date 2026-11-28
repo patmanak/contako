@@ -1,15 +1,18 @@
 package com.patmanak.contako.data.sync
 
 import android.content.Context
+import android.os.Bundle
 import android.os.SystemClock
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.patmanak.contako.data.android.RoomAndroidProjectionLedger
 import com.patmanak.contako.data.android.mapping.AndroidGroupMembershipAvailability
 import com.patmanak.contako.data.android.mapping.AndroidGroupMembershipSnapshot
 import com.patmanak.contako.data.android.mapping.AndroidGroupMembershipSnapshotBinaryCodec
 import com.patmanak.contako.data.android.mapping.CanonicalAndroidContactMapper
+import com.patmanak.contako.data.android.mapping.AndroidContactSnapshotBinaryCodec
 import com.patmanak.contako.data.android.provider.AndroidOwnedGroupRowPage
 import com.patmanak.contako.data.android.provider.AndroidStableRawContactObservationPage
 import com.patmanak.contako.data.gateway.*
@@ -275,6 +278,53 @@ class TargetedRecoveryCompositionDeviceTest {
         assertTrue(database.outboxDao().getAll(ACCOUNT.value).isEmpty())
     }
 
+    @Test fun targetedRecheckWithTwoThousandBlockedDeletesReadsOnlyItsCard() = runBlocking {
+        val tombstones = List(2_000) { index ->
+            val id = "synthetic-delete-$index"
+            CanonicalContact(ACCOUNT.value, id, remoteContactId = "remote-$id", remoteVersion = "previous",
+                revision = 3L, pendingMutationRevision = 3L, isDeleted = true).toEntity()
+        }
+        val intents = tombstones.map { contact -> OutboxMutationEntity(
+            accountId = ACCOUNT.value, aggregateType = AggregateType.CONTACT.name, aggregateId = contact.id,
+            operation = MutationOperation.DELETE.name, revision = contact.revision,
+            createdAtEpochMillis = 1, updatedAtEpochMillis = 2, attemptCount = 1, lastAttemptAtEpochMillis = 2,
+            remoteIdentity = contact.remoteContactId, remoteVersion = contact.remoteVersion, idempotencyKey = "intent-${contact.id}",
+            state = DurableMutationState.ACTION_REQUIRED.name, blockedReason = "REMOTE_ACTION_REQUIRED", errorCategory = "VALIDATION_REJECTED",
+        ) }.sortedBy { it.aggregateId }
+        database.withTransaction {
+            tombstones.forEach { database.contactDao().upsert(it) }
+            intents.forEach { database.outboxDao().upsert(it) }
+        }
+        RoomRemoteHydrationObligationStore(database).defer(ACCOUNT,
+            ContactInventoryBaseline(RemoteContactId(TARGET), "Synthetic target", RemoteVersion("index-version"),
+                null, null, emptyList(), emptyList()), GatewayOutcome.Failure(GatewayFailureCategory.MALFORMED_RESPONSE))
+        queue(TargetedRecoveryKind.PROTON_CARD, TARGET)
+        val verified = verifiedCard()
+        cardOutcome = GatewayOutcome.Success(verified)
+        var existenceReads = 0
+        val engine = executor(ProtonContactExistenceGateway { _, _ ->
+            existenceReads++
+            GatewayOutcome.Success(RemoteContactPresence.CONFIRMED_ABSENT)
+        })
+        val started = SystemClock.elapsedRealtime()
+        val outcome = engine.execute(targetedRequest())
+        val elapsedMillis = SystemClock.elapsedRealtime() - started
+        assertEquals(SyncPassOutcome.SUCCESS, outcome)
+        assertEquals(1, remoteReads)
+        assertEquals(0, existenceReads)
+        assertEquals(0, providerWrites)
+        assertEquals("RESOLVED", request(TargetedRecoveryKind.PROTON_CARD, TARGET).state)
+        assertEquals(verified.contact.values, RoomContactRepository(database).getContact(ACCOUNT.value, TARGET)?.values)
+        assertEquals(intents, database.outboxDao().getAll(ACCOUNT.value).sortedBy { it.aggregateId })
+        tombstones.chunked(100).forEach { page ->
+            assertEquals(page.toSet(), database.contactDao().getForProjectionPage(ACCOUNT.value, page.map { it.id })
+                .map { it.contact }.toSet())
+        }
+        InstrumentationRegistry.getInstrumentation().sendStatus(2, Bundle().apply {
+            putLong("targeted_recovery_2000_deletes_ms", elapsedMillis)
+        })
+    }
+
     private suspend fun queue(kind: TargetedRecoveryKind, id: String) {
         val preview = store.preview(ACCOUNT, kind, id)
         assertTrue(preview.canQueue)
@@ -284,7 +334,7 @@ class TargetedRecoveryCompositionDeviceTest {
     private suspend fun request(kind: TargetedRecoveryKind, id: String) =
         requireNotNull(database.targetedRecoveryRequestDao().get(ACCOUNT.value, kind.name, id))
 
-    private fun executor(): ContakoSyncPassExecutor {
+    private fun executor(existence: ProtonContactExistenceGateway? = null): ContakoSyncPassExecutor {
         val preflight = AndroidInteroperabilityPreflight { account, _ ->
             assertEquals(ACCOUNT, account)
             if (permissionDenied) AndroidInteroperabilityPreflightResult.PermissionDenied else {
@@ -317,7 +367,7 @@ class TargetedRecoveryCompositionDeviceTest {
             }
             AndroidBoundedPageResult.Applied
         }, groupProjectionCoordinator = { error("Scoped recovery must not project the group catalogue") },
-            presenceVerifier = { _, _ -> error("Scoped recovery must not traverse clean copies") })
+            presenceVerifier = { _, _, _ -> error("Scoped recovery must not traverse clean copies") })
         val stage = BoundedAndroidInteroperabilityStage(
             contactsReader = { _, _ -> error("No account-wide provider traversal") },
             groupsReader = { account, after -> providerGroupReads++; AndroidOwnedGroupRowPage(account, after, emptyList(), null) },
@@ -356,7 +406,7 @@ class TargetedRecoveryCompositionDeviceTest {
             ProtonVerifiedContactCardGateway { _, _ -> error("No ordinary hydration") },
             PersistentContactInventoryPlanner(RoomContactInventoryCheckpointStore(database)), RoomRemoteCanonicalReconciliationStore(database))
         return ContakoSyncPassExecutor(ACCOUNT, SyncPrerequisiteChecker { SyncPrerequisiteState.READY }, normalRemote,
-            DurableMutationOrchestrator(RoomMutationExecutionStore(database),
+            DurableMutationOrchestrator(RoomMutationExecutionStore(database, existence),
                 { error("Scoped recovery must not upload unrelated mutations") }, { error("No unrelated preparation") }),
             wallClock = { now }, androidPreflight = preflight, androidStage = stage,
             statusPublisher = { error("A targeted result cannot replace global account health") }, targetedRecovery = targeted)
@@ -366,11 +416,14 @@ class TargetedRecoveryCompositionDeviceTest {
     private suspend fun writeControlledReceipt(id: String, raw: Long) = database.withTransaction {
         val canonical = requireNotNull(database.contactDao().get(ACCOUNT.value, id)).toDomain()
         val mapper = CanonicalAndroidContactMapper()
-        val fingerprint = mapper.fingerprint(mapper.project(canonical)).sha256Hex
+        val contactSnapshot = mapper.project(canonical)
+        val fingerprint = mapper.fingerprint(contactSnapshot).sha256Hex
         val ledger = requireNotNull(database.androidProjectionLedgerDao().get(ACCOUNT.value, id))
         database.androidProjectionLedgerDao().update(ledger.copy(rawContactLocator = raw, projectionState = "CLEAN",
             canonicalProjectionFingerprint = fingerprint, androidBaselineFingerprint = fingerprint,
             pendingProjectionFingerprint = null, adoptionState = "ADOPTED"))
+        database.androidProjectionLedgerDao().upsertBaseline(AndroidProjectionBaselineEntity(ACCOUNT.value, id, fingerprint,
+            AndroidContactSnapshotBinaryCodec.encode(contactSnapshot)))
         val membership = AndroidGroupMembershipSnapshot.create(ACCOUNT.value, id, null,
             AndroidGroupMembershipAvailability.NO_EMAIL, emptyList())
         val encoded = AndroidGroupMembershipSnapshotBinaryCodec.encode(membership)

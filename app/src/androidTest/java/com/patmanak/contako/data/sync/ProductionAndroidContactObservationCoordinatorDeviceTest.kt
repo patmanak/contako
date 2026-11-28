@@ -46,11 +46,36 @@ class ProductionAndroidContactObservationCoordinatorDeviceTest {
     }
 
     @Test
+    fun createdStarIsDurableBeforeAcknowledgementAndAnOppositeStarCannotReuseItsReceipt() = runBlocking {
+        val unstarred = observation(11, null)
+        val starred = unstarred.copy(rawContact = unstarred.rawContact.copy(isFavorite = true))
+        var accept = false
+        var acknowledged = 0
+        val coordinator = coordinator { _, _, _, _, _, id, expectedFavorite ->
+            assertTrue(expectedFavorite)
+            val saved = requireNotNull(database.contactDao().getEntity(account.value, id))
+            assertTrue(saved.isFavorite)
+            assertEquals(saved.revision, database.outboxDao().get(account.value, AggregateType.CONTACT.name, id)?.revision)
+            if (accept) {
+                acknowledged++
+                AndroidProviderAcknowledgementResult.Acknowledged
+            } else AndroidProviderAcknowledgementResult.Stale
+        }
+        assertEquals(AndroidBoundedPageResult.ReplanRequired, coordinator.ingest(scope, page(starred)))
+        accept = true
+        assertEquals(AndroidBoundedPageResult.ReplanRequired, coordinator.ingest(scope, page(unstarred)))
+        assertEquals(0, acknowledged)
+        assertEquals(AndroidBoundedPageResult.Applied, coordinator.ingest(scope, page(starred)))
+        assertEquals(1, acknowledged)
+        assertEquals(1, database.outboxDao().getAll(account.value).size)
+    }
+
+    @Test
     fun photoCreationIsDurableBeforeAcknowledgementAndReplaysWithoutDuplicate() = runBlocking {
         val photo = jpeg()
         var acknowledge = false
         var acknowledged = 0
-        val ack = AndroidContactObservationAcknowledger { _, _, _, _, _, canonicalId ->
+        val ack = AndroidContactObservationAcknowledger { _, _, _, _, _, canonicalId, _ ->
             val stored = requireNotNull(database.contactDao().get(account.value, canonicalId)).toDomain()
             assertEquals(AndroidProviderPhotoReferenceEncoder.encode(photo), stored.values.single { it.kind == ContactValueKind.PHOTO }.value)
             assertNotNull(database.outboxDao().get(account.value, AggregateType.CONTACT.name, canonicalId))
@@ -78,7 +103,7 @@ class ProductionAndroidContactObservationCoordinatorDeviceTest {
     fun changedPhotoAtSameVersionCannotReplayOrAcknowledgeOldCreation() = runBlocking {
         var acknowledge = false
         var acknowledgements = 0
-        val coordinator = coordinator { _, _, _, _, _, _ ->
+        val coordinator = coordinator { _, _, _, _, _, _, _ ->
             if (acknowledge) acknowledgements++
             AndroidProviderAcknowledgementResult.Stale
         }
@@ -93,7 +118,7 @@ class ProductionAndroidContactObservationCoordinatorDeviceTest {
     @Test
     fun opaqueCreatedRowsPreserveSupportedFieldsAndDurableIntentAcrossRestartWithoutBlockingFollowingContact() = runBlocking {
         val acknowledged = mutableListOf<Long>()
-        val ack = AndroidContactObservationAcknowledger { _, rawId, _, _, _, _ ->
+        val ack = AndroidContactObservationAcknowledger { _, rawId, _, _, _, _, _ ->
             acknowledged += rawId
             AndroidProviderAcknowledgementResult.Acknowledged
         }
@@ -140,7 +165,7 @@ class ProductionAndroidContactObservationCoordinatorDeviceTest {
     @Test
     fun knownEmailWithUnexpectedBinaryRemainsUnacknowledgedWithoutStrandingFollowingContact() = runBlocking {
         val acknowledged = mutableListOf<Long>()
-        val coordinator = coordinator { _, rawId, _, _, _, _ ->
+        val coordinator = coordinator { _, rawId, _, _, _, _, _ ->
             acknowledged += rawId
             AndroidProviderAcknowledgementResult.Acknowledged
         }
@@ -159,7 +184,7 @@ class ProductionAndroidContactObservationCoordinatorDeviceTest {
     @Test
     fun rejectedPhotoRollsBackShellAndBindingsWithoutStrandingFollowingContact() = runBlocking {
         val acknowledged = mutableListOf<Long>()
-        val coordinator = coordinator { _, rawId, _, _, _, _ ->
+        val coordinator = coordinator { _, rawId, _, _, _, _, _ ->
             acknowledged += rawId
             AndroidProviderAcknowledgementResult.Acknowledged
         }
@@ -173,7 +198,7 @@ class ProductionAndroidContactObservationCoordinatorDeviceTest {
     @Test
     fun invalidEmailIsDurableAndFlaggedWithoutStrandingFollowingCreation() = runBlocking {
         val acknowledged = mutableListOf<Long>()
-        val coordinator = coordinator { _, rawId, _, _, _, _ ->
+        val coordinator = coordinator { _, rawId, _, _, _, _, _ ->
             acknowledged += rawId
             AndroidProviderAcknowledgementResult.Acknowledged
         }
@@ -193,7 +218,7 @@ class ProductionAndroidContactObservationCoordinatorDeviceTest {
     @Test
     fun duplicateValueOrderIsNormalizedWithoutDroppingValuesOrStrandingFollowingContact() = runBlocking {
         val acknowledged = mutableListOf<Long>()
-        val coordinator = coordinator { _, rawId, _, _, _, _ ->
+        val coordinator = coordinator { _, rawId, _, _, _, _, _ ->
             acknowledged += rawId
             AndroidProviderAcknowledgementResult.Acknowledged
         }
@@ -218,7 +243,7 @@ class ProductionAndroidContactObservationCoordinatorDeviceTest {
     @Test
     fun invalidOwnershipShapeStillStopsBeforeFollowingContact() = runBlocking {
         var acknowledged = false
-        val coordinator = coordinator { _, _, _, _, _, _ ->
+        val coordinator = coordinator { _, _, _, _, _, _, _ ->
             acknowledged = true
             AndroidProviderAcknowledgementResult.Acknowledged
         }
@@ -234,7 +259,7 @@ class ProductionAndroidContactObservationCoordinatorDeviceTest {
     @Test
     fun oversizedCreationRouteStopsBeforePayloadIsolationOrFollowingContact() = runBlocking {
         var acknowledged = false
-        val coordinator = coordinator { _, _, _, _, _, _ ->
+        val coordinator = coordinator { _, _, _, _, _, _, _ ->
             acknowledged = true
             AndroidProviderAcknowledgementResult.Acknowledged
         }
@@ -245,6 +270,45 @@ class ProductionAndroidContactObservationCoordinatorDeviceTest {
             coordinator.ingest(scope, page(oversized, observation(11, jpeg()))))
         assertFalse(acknowledged)
         assertTrue(database.outboxDao().getAll(account.value).isEmpty())
+    }
+
+    @Test
+    fun oversizedOwnedContactRetainsItsIssueAndIntentWhileAnotherContactIsIngested() = runBlocking {
+        val repo = RoomContactRepository(database)
+        val id = "dense-contact"
+        val source = "dense-source"
+        repo.saveContact(com.patmanak.contako.domain.model.CanonicalContact(
+            accountId = account.value, id = id, displayName = "Dense fixture", remoteContactId = source,
+        ))
+        val ledger = RoomAndroidProjectionLedger(database)
+        val attached = ledger.attachCanonicalContact(account, id, source)
+        ledger.acknowledgeAdoption(account, id, attached.revision,
+            com.patmanak.contako.data.android.AndroidRawContactLocator(scope.providerEpoch, 10))
+        val originalLedger = ledger.load(account, id)
+        val originalIntent = database.outboxDao().get(account.value, AggregateType.CONTACT.name, id)
+        val acknowledged = mutableListOf<Long>()
+        val coordinator = coordinator { _, rawId, _, _, _, _, _ ->
+            acknowledged += rawId
+            AndroidProviderAcknowledgementResult.Acknowledged
+        }
+        val dense = AndroidOwnedRawContact(10, id, source, dirty = true, deleted = false, version = 4)
+        assertEquals(AndroidBoundedPageResult.PartiallyApplied,
+            coordinator.ingest(scope, AndroidStableRawContactObservationPage(emptyList(), 10, dense)))
+        assertTrue(coordinator.lastFailureIsFullyScoped)
+        assertEquals(AndroidIngestActionRequiredReason.CONTACT_READ_BOUND_EXCEEDED.name,
+            database.androidContactIssueDao().get(account.value, id, "INGEST")?.reason)
+        assertEquals(originalLedger, ledger.load(account, id))
+        assertEquals(originalIntent, database.outboxDao().get(account.value, AggregateType.CONTACT.name, id))
+        assertEquals(AndroidBoundedPageResult.Applied, coordinator.ingest(scope, page(observation(11, null))))
+        assertEquals(listOf(11L), acknowledged)
+        // A different account's/row's claim cannot clear this owner's issue.
+        val freshScope = scope.copy(accountRevision = requireNotNull(database.androidProjectionLedgerDao().getAccount(account.value)).revision)
+        val recovered = dense.copy(dirty = false, version = 6)
+        coordinator.ingest(freshScope, page(AndroidStableRawContactObservation(recovered.copy(rawContactId = 15), emptyList())))
+        assertNotNull(database.androidContactIssueDao().get(account.value, id, "INGEST"))
+        coordinator.ingest(freshScope, page(AndroidStableRawContactObservation(recovered, emptyList())))
+        assertNull(database.androidContactIssueDao().get(account.value, id, "INGEST"))
+        assertEquals(listOf(11L), acknowledged)
     }
 
     @Test
@@ -295,7 +359,7 @@ class ProductionAndroidContactObservationCoordinatorDeviceTest {
             val acknowledged = mutableListOf<Long>()
             val observedFailures = mutableListOf<AndroidExistingContactPlanRepairReason>()
             val coordinator = ProductionAndroidContactObservationCoordinator(database, repository,
-                AndroidContactObservationAcknowledger { _, rawId, _, _, _, _ ->
+                AndroidContactObservationAcknowledger { _, rawId, _, _, _, _, _ ->
                     acknowledged += rawId
                     AndroidProviderAcknowledgementResult.Acknowledged
                 }, existingPlanRepairObserver = AndroidExistingContactPlanRepairObserver { observedFailures += it })

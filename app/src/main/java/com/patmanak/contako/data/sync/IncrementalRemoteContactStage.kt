@@ -28,6 +28,7 @@ internal data class CanonicalReconciliationReceipt(
 
 /** Local-only boundary. Returning success means the complete batch is already durable. */
 internal fun interface RemoteCanonicalReconciliationStore {
+    suspend fun activeRemoteIds(account: AccountScope): Set<RemoteContactId> = emptySet()
     suspend fun identityRepairContacts(account: AccountScope): Set<RemoteContactId> = emptySet()
 
     suspend fun commit(
@@ -208,8 +209,24 @@ internal class IncrementalRemoteContactStage(
         }
         observe(RemoteImportPhase.EVENT_READ_DONE)
         val repairIds = canonicalStore.identityRepairContacts(account) + obligations?.pending(account).orEmpty()
+        if (isCancellationRequested()) return RemoteContactStageResult.Cancelled
+        if (!forceHydration && repairIds.isEmpty() && context?.canAdvanceCursorOnly() == true) {
+            val header = requireNotNull(context.snapshot)
+            commitCheckpoint { planner.advanceUnchangedCursor(account, header, context.events) }?.let { return it }
+            return RemoteContactStageResult.Success(header.entryCount, 0, 0, 0)
+        }
+        val snapshot = try {
+            context?.snapshot?.let { planner.checkpoint(account, it) }
+        } catch (_: StaleContactInventoryPlan) {
+            return RemoteContactStageResult.StalePlan
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            observeFailure(error)
+            return RemoteContactStageResult.LocalPersistenceFailure
+        }
         val delta = if (context != null && !context.fullInventory && !forceHydration) {
-            when (val result = requireNotNull(eventSession).contactDelta(account, context, repairIds, isCancellationRequested)) {
+            when (val result = requireNotNull(eventSession).contactDelta(account, context, requireNotNull(snapshot), repairIds, isCancellationRequested)) {
                 is ContactEventDeltaResult.Resolved -> result.metadata
                 ContactEventDeltaResult.DeletedEmailOwnerUnknown -> {
                     context.fullInventory = true
@@ -235,12 +252,14 @@ internal class IncrementalRemoteContactStage(
         val hydrateAll = forceHydration || context?.fullHydration == true
         if (isCancellationRequested()) return RemoteContactStageResult.Cancelled
         observe(RemoteImportPhase.PLAN_START)
+        // A committed import batch can outlive its uncommitted inventory checkpoint.
+        val locallyBound = if (inventory != null) canonicalStore.activeRemoteIds(account) else emptySet()
         val plan = try {
             val pending = if (delta != null) {
-                planner.planDelta(account, requireNotNull(context?.snapshot), delta,
-                    context.events.deletedContacts, context.events, repairIds)
+                planner.planDelta(account, requireNotNull(snapshot), delta,
+                    requireNotNull(context).events.deletedContacts, context.events, repairIds)
             } else if (context != null) {
-                val previous = context.snapshot?.checkpoint?.entries.orEmpty().associateBy { it.id }
+                val previous = snapshot?.checkpoint?.entries.orEmpty().associateBy { it.id }
                 val membershipChanges = requireNotNull(inventory).contacts.filter { metadata ->
                     val before = previous[metadata.id]
                     before != null && (before.groupIds.toSet() != metadata.groupIds.toSet() ||
@@ -248,9 +267,9 @@ internal class IncrementalRemoteContactStage(
                         metadata.emailGroupMemberships.associate { it.emailId to it.groupIds.toSet() })
                 }.map { it.id }.toSet()
                 context.changedContactIds += membershipChanges
-                planner.planSnapshot(account, inventory, context.snapshot, hydrateAll, events, repairIds + membershipChanges)
+                planner.planSnapshot(account, inventory, snapshot, hydrateAll, events, repairIds + membershipChanges, locallyBound)
             } else {
-                planner.plan(account, requireNotNull(inventory), hydrateAll, events, repairIds)
+                planner.plan(account, requireNotNull(inventory), hydrateAll, events, repairIds, locallyBound)
             }
             context?.checkpoint(pending) ?: pending
         } catch (_: StaleContactInventoryPlan) {
@@ -259,14 +278,14 @@ internal class IncrementalRemoteContactStage(
             return actionRequired(RemoteContactActionRequiredBoundary.PLANNING)
         }
         observe(RemoteImportPhase.PLAN_DONE)
-        if (context != null || inventory?.snapshotAuthority == ContactInventorySnapshotAuthority.COMPLETE_PUBLIC_DIRECTORY) {
-            for (id in plan.deleted.sortedBy { it.value }) {
-                if (isCancellationRequested()) return RemoteContactStageResult.Cancelled
-                when (val result = existenceGateway.check(account, id)) {
-                    is GatewayOutcome.Failure -> return mapFailure(RemoteContactActionRequiredBoundary.DELETION_CONFIRMATION, result)
-                    is GatewayOutcome.Success -> if (result.value != RemoteContactPresence.CONFIRMED_ABSENT) {
-                        return RemoteContactStageResult.StalePlan
-                    }
+        val checks = if (context != null || inventory?.snapshotAuthority == ContactInventorySnapshotAuthority.COMPLETE_PUBLIC_DIRECTORY)
+            plan.deleted else plan.deleted.intersect(locallyBound)
+        for (id in checks.sortedBy { it.value }) {
+            if (isCancellationRequested()) return RemoteContactStageResult.Cancelled
+            when (val result = existenceGateway.check(account, id)) {
+                is GatewayOutcome.Failure -> return mapFailure(RemoteContactActionRequiredBoundary.DELETION_CONFIRMATION, result)
+                is GatewayOutcome.Success -> if (result.value != RemoteContactPresence.CONFIRMED_ABSENT) {
+                    return RemoteContactStageResult.StalePlan
                 }
             }
         }
@@ -440,9 +459,21 @@ internal class IncrementalRemoteContactStage(
             return RemoteContactStageResult.LocalPersistenceFailure
         }
         if (isCancellationRequested()) return RemoteContactStageResult.Cancelled
+        commitCheckpoint { planner.commit(account, completed) }?.let { return it }
+        if (deferredHydrations.isNotEmpty()) return RemoteContactStageResult.Partial(
+            deferredHydrations.size, retryHydrations.size, ignoredHydrations.size)
+        return RemoteContactStageResult.Success(
+            inventoryCount = plan.nextCheckpoint.entries.size,
+            hydratedCount = plan.hydrate.size,
+            labelOnlyCount = plan.labelOnly.size,
+            deletedCount = plan.deleted.size,
+        )
+    }
+
+    private suspend fun commitCheckpoint(write: suspend () -> Unit): RemoteContactStageResult? {
         observe(RemoteImportPhase.CHECKPOINT_COMMIT_START)
         try {
-            planner.commit(account, completed)
+            write()
         } catch (_: StaleContactInventoryPlan) {
             return RemoteContactStageResult.StalePlan
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -453,14 +484,7 @@ internal class IncrementalRemoteContactStage(
             return RemoteContactStageResult.LocalPersistenceFailure
         }
         observe(RemoteImportPhase.CHECKPOINT_COMMIT_DONE)
-        if (deferredHydrations.isNotEmpty()) return RemoteContactStageResult.Partial(
-            deferredHydrations.size, retryHydrations.size, ignoredHydrations.size)
-        return RemoteContactStageResult.Success(
-            inventoryCount = plan.nextCheckpoint.entries.size,
-            hydratedCount = plan.hydrate.size,
-            labelOnlyCount = plan.labelOnly.size,
-            deletedCount = plan.deleted.size,
-        )
+        return null
     }
 
     private companion object {

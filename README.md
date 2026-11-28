@@ -21,6 +21,8 @@ Screenshots show the application interface with fictional contacts.
 ## Features
 
 - Browse and search your contacts offline, with alphabet navigation.
+- Mark contacts as favorites and find them in the Favorites filter. Their stars
+  sync with Android and other Contako installations connected to the same Proton account.
 - Filter missing phone/email, locally retained fields and recent changes over
   a configurable number of days, or hide alias-only contacts, without restricting
   synchronization work.

@@ -327,10 +327,10 @@ internal class ProtonCoreAuthenticationAdapter(
                     ?: return@executeSanitized GatewayOutcome.Failure(GatewayFailureCategory.AUTHENTICATION_REQUIRED)
                 attemptedSessionId = sessionId
                 val storedState = code.consumeSuspend { chars ->
-                    require(chars.size <= MAX_SECOND_FACTOR_CODE_CHARS)
+                    if (chars.size > MAX_SECOND_FACTOR_CODE_CHARS) return@consumeSuspend null
                     val scopeInfo = core.secondFactor(sessionId, String(chars))
                     sessions.completeSecondFactor(sessionId, scopeInfo.scopes)
-                }
+                } ?: return@executeSanitized GatewayOutcome.Failure(GatewayFailureCategory.VALIDATION_REJECTED)
                 when (storedState) {
                     GateCStoredSessionState.MAILBOX_PASSWORD_REQUIRED -> {
                         pendingLoginPassword.clear()
@@ -351,7 +351,8 @@ internal class ProtonCoreAuthenticationAdapter(
                 }
             }
             if (outcome is GatewayOutcome.Failure &&
-                outcome.category == GatewayFailureCategory.AUTHENTICATION_REQUIRED &&
+                (outcome.category == GatewayFailureCategory.AUTHENTICATION_REQUIRED ||
+                    outcome.category == GatewayFailureCategory.SIGN_IN_RESTRICTED) &&
                 attemptedSessionId != null
             ) {
                 pendingLoginPassword.clear()
@@ -569,29 +570,14 @@ internal class ProtonCoreSessionAdapter(
 
     override suspend fun clearLocal(account: AccountScope): GatewayOutcome<Unit> {
         if (account != expectedAccount) return GatewayOutcome.Failure(GatewayFailureCategory.AUTHENTICATION_REQUIRED)
-        var discoveryFailure: GatewayFailureCategory? = null
-        val target = withContext(NonCancellable) {
-            val userId = try {
-                sessions.currentUserId()
-            } catch (error: Exception) {
-                discoveryFailure = classifyGateCFailure(error)
-                null
-            }
-            val sessionId = try {
-                sessions.currentSessionId()
-            } catch (error: Exception) {
-                discoveryFailure = classifyGateCFailure(error)
-                null
-            }
-            userId to sessionId
-        }
+        val target = discoverCleanupTarget()
         val cleanup = cleanupGateCSession(
             core,
             sessions,
-            target.first,
-            target.second,
+            target.userId,
+            target.sessionId,
             revokeRemote = false,
-        ) ?: discoveryFailure
+        ) ?: target.failure
         return cleanup?.let { GatewayOutcome.Failure(it) } ?: GatewayOutcome.Success(Unit)
     }
 
@@ -603,35 +589,39 @@ internal class ProtonCoreSessionAdapter(
 
     private suspend fun revokeAndClear(account: AccountScope, bestEffort: Boolean): GatewayOutcome<Unit> {
         if (account != expectedAccount) return GatewayOutcome.Failure(GatewayFailureCategory.AUTHENTICATION_REQUIRED)
-        var discoveryFailure: GatewayFailureCategory? = null
-        val target = withContext(NonCancellable) {
-            val userId = try {
-                sessions.currentUserId()
-            } catch (error: Exception) {
-                discoveryFailure = classifyGateCFailure(error)
-                null
-            }
-            val sessionId = try {
-                sessions.currentSessionId()
-            } catch (error: Exception) {
-                discoveryFailure = classifyGateCFailure(error)
-                null
-            }
-            userId to sessionId
-        }
+        val target = discoverCleanupTarget()
         val cleanup = cleanupGateCSession(
             core,
             sessions,
-            target.first,
-            target.second,
+            target.userId,
+            target.sessionId,
             revokeRemote = true,
             bestEffortRevocation = bestEffort,
-        ) ?: discoveryFailure
+        ) ?: target.failure
         return when (cleanup) {
             null ->
                 GatewayOutcome.Success(Unit)
             else -> GatewayOutcome.Failure(cleanup)
         }
+    }
+
+    private class CleanupTarget(val userId: UserId?, val sessionId: SessionId?, val failure: GatewayFailureCategory?)
+
+    private suspend fun discoverCleanupTarget(): CleanupTarget = withContext(NonCancellable) {
+        var failure: GatewayFailureCategory? = null
+        val userId = try {
+            sessions.currentUserId()
+        } catch (error: Exception) {
+            failure = classifyGateCFailure(error)
+            null
+        }
+        val sessionId = try {
+            sessions.currentSessionId()
+        } catch (error: Exception) {
+            failure = classifyGateCFailure(error)
+            null
+        }
+        CleanupTarget(userId, sessionId, failure)
     }
 
     private suspend fun scoped(
@@ -727,12 +717,21 @@ internal class ProtonGateCRuntime private constructor(
             updateFailureObserver: ProtonContactUpdateFailureObserver = ProtonContactUpdateFailureObserver { _, _, _, _ -> },
             hasLocalAccountData: suspend () -> Boolean = { true },
         ): ProtonGateCRuntime {
+            if (context.getSystemService(android.os.UserManager::class.java)?.isUserUnlocked != true) {
+                throw GateCProtectedStorageUnavailable()
+            }
             val cryptoContext = AndroidCryptoContext()
             val protectedStorage = GateCProtectedStorageGuard.requireAvailable(cryptoContext.keyStoreCrypto)
             val database = ProtonGateCDatabase.build(context, protectedStorage)
             val accountRepository = AccountRepositoryImpl(PRODUCT_IDENTITY, database, cryptoContext.keyStoreCrypto)
             val owner = DurableAccountOwner(
-                FileAccountOwnerStorage(java.io.File(context.noBackupFilesDir, "account-owner/primary")),
+                FileAccountOwnerStorage(java.io.File(context.noBackupFilesDir, "account-owner/primary")) { ownerId, fresh ->
+                    // Only a private file key crosses into diagnostics; it is never serialized in a report.
+                    val fileKey = ownerId?.let {
+                        java.security.MessageDigest.getInstance("SHA-256").digest(it.toByteArray(Charsets.UTF_8)).toHexString()
+                    }
+                    com.patmanak.contako.diagnostics.SyncDiagnosticJournal.selectOwner(fileKey, fresh)
+                },
                 hasLocalAccountData,
             )
             val sessionCoordinator = ProtonCoreSessionCoordinator(
@@ -1053,19 +1052,10 @@ private fun classifyGateCFailure(error: Throwable): GatewayFailureCategory =
             is ApiResult.Error.Timeout -> GatewayFailureCategory.TIMEOUT
             is ApiResult.Error.Parse -> GatewayFailureCategory.MALFORMED_RESPONSE
             is ApiResult.Error.Connection -> GatewayFailureCategory.NETWORK_UNAVAILABLE
-            is ApiResult.Error.Http -> when (apiError.httpCode) {
-                401 -> GatewayFailureCategory.AUTHENTICATION_REQUIRED
-                403 -> GatewayFailureCategory.PERMISSION_OR_PLAN_DENIED
-                409 -> GatewayFailureCategory.CONFLICT
-                422 -> GatewayFailureCategory.VALIDATION_REJECTED
-                429 -> GatewayFailureCategory.RATE_LIMITED
-                in 500..599 -> GatewayFailureCategory.REMOTE_SERVICE_FAILURE
-                else -> GatewayFailureCategory.UNKNOWN
-            }
+            is ApiResult.Error.Http -> apiError.toAuthenticationFailureCategory()
         }
         is LocalAccountOwnerMismatch -> GatewayFailureCategory.ACCOUNT_ALREADY_CONNECTED
         is IOException -> GatewayFailureCategory.NETWORK_UNAVAILABLE
-        is IllegalArgumentException -> GatewayFailureCategory.VALIDATION_REJECTED
         else -> GatewayFailureCategory.UNKNOWN
     }
 

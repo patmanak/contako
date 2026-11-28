@@ -2,9 +2,12 @@ package com.patmanak.contako.data.proton
 
 import com.patmanak.contako.data.gateway.GatewayFailureCategory
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -318,7 +321,7 @@ internal class ProtonCoreSessionCoordinator(
             sessionGeneration
         }
         val repository = checkNotNull(authRepository)
-        val refreshed = repository.refreshSession(session).valueOrThrow
+        val refreshed = withContext(TokenExchange) { repository.refreshSession(session).valueOrThrow }
         validateSessionIdentity(session, refreshed)
         return refreshPersistedSession(refreshed, generation)
     }
@@ -373,9 +376,10 @@ internal class ProtonCoreSessionCoordinator(
         locks.getOrPut(sessionId?.id ?: GLOBAL_LOCK) { Mutex() }.withLock { action() }
 
     override suspend fun requestSession(): Boolean {
+        if (currentCoroutineContext()[TokenExchange.Key] != null) return false
         val generation = sessionStateLock.withLock { sessionGeneration }
         val repository = authRepository ?: return false
-        val session = repository.requestSession().valueOrNull ?: return false
+        val session = withContext(TokenExchange) { repository.requestSession().valueOrNull } ?: return false
         return sessionStateLock.withLock {
             if (generation != sessionGeneration || session.sessionId.id in invalidatedSessionIds) return false
             transientSessions[session.sessionId.id] = session
@@ -384,7 +388,7 @@ internal class ProtonCoreSessionCoordinator(
     }
 
     override suspend fun refreshSession(session: Session): Boolean {
-        if (authRepository == null) return false
+        if (authRepository == null || currentCoroutineContext()[TokenExchange.Key] != null) return false
         return try {
             refreshSingleFlight(session)
         } catch (cancellation: CancellationException) {
@@ -507,3 +511,8 @@ internal class ProtonCoreSessionCoordinator(
 }
 
 internal class ProtonSessionIdentityMismatch : IllegalStateException()
+
+/** Core runs its 401 handler in the calling coroutine, even for the token endpoint itself. */
+private object TokenExchange : AbstractCoroutineContextElement(Key) {
+    object Key : CoroutineContext.Key<TokenExchange>
+}

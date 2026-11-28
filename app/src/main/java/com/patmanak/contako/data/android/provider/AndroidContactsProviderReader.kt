@@ -33,6 +33,7 @@ internal data class AndroidOwnedRawContact(
     val dirty: Boolean,
     val deleted: Boolean,
     val version: Long,
+    val isFavorite: Boolean = false,
 ) {
     init {
         require(rawContactId > 0)
@@ -75,8 +76,11 @@ internal data class AndroidStableRawContactObservation(
 internal data class AndroidStableRawContactObservationPage(
     val observations: List<AndroidStableRawContactObservation>,
     val nextAfterRawContactId: Long?,
+    /** Verified owner/version only. No partial Data rows may be treated as a contact snapshot. */
+    val oversizedRawContact: AndroidOwnedRawContact? = null,
 ) {
     init {
+        require(oversizedRawContact == null || observations.isEmpty() && !oversizedRawContact.deleted)
         require(
             observations.zipWithNext().all { (left, right) ->
                 left.rawContact.rawContactId < right.rawContact.rawContactId
@@ -84,7 +88,7 @@ internal data class AndroidStableRawContactObservationPage(
         )
         require(
             nextAfterRawContactId == null ||
-                nextAfterRawContactId == observations.lastOrNull()?.rawContact?.rawContactId,
+                nextAfterRawContactId == (oversizedRawContact?.rawContactId ?: observations.lastOrNull()?.rawContact?.rawContactId),
         )
     }
 }
@@ -374,11 +378,21 @@ internal class AndroidContactsProviderReader(
             .filterNot(AndroidOwnedRawContact::deleted)
             .map(AndroidOwnedRawContact::rawContactId)
             .toSet()
-        val rows = if (activeIds.isEmpty()) emptyList() else readDataRows(accountName, activeIds)
+        val rows = try {
+            if (activeIds.isEmpty()) emptyList() else readDataRows(accountName, activeIds)
+        } catch (error: AndroidProviderBoundaryException) {
+            if (error.category != AndroidProviderFailureCategory.BOUND_EXCEEDED || first.contacts.size != 1) throw error
+            null
+        }
         afterDataRowsRead()
         val exactIds = first.contacts.map(AndroidOwnedRawContact::rawContactId).toSet()
         val second = readExactRawContacts(accountName, exactIds, includeDeleted = true)
         if (second != first.contacts) return AndroidStableRawContactPageResult.ReplanRequired
+        if (rows == null) {
+            return AndroidStableRawContactPageResult.Stable(AndroidStableRawContactObservationPage(
+                emptyList(), first.nextAfterRawContactId, oversizedRawContact = second.single(),
+            ))
+        }
         val rowsByRawContact = rows.groupBy(AndroidOwnedDataRow::rawContactId)
         val observations = second.map { rawContact ->
             AndroidStableRawContactObservation(
@@ -494,6 +508,7 @@ internal class AndroidContactsProviderReader(
         dirty = getInt(getColumnIndexOrThrow(ContactsContract.RawContacts.DIRTY)) != 0,
         deleted = getInt(getColumnIndexOrThrow(ContactsContract.RawContacts.DELETED)) != 0,
         version = getLong(getColumnIndexOrThrow(ContactsContract.RawContacts.VERSION)),
+        isFavorite = getInt(getColumnIndexOrThrow(ContactsContract.RawContacts.STARRED)) != 0,
     )
 
     private fun Cursor.toOwnedDataRow(budget: AndroidProviderReadBudget): AndroidOwnedDataRow {
@@ -655,6 +670,7 @@ internal class AndroidContactsProviderReader(
             ContactsContract.RawContacts.DIRTY,
             ContactsContract.RawContacts.DELETED,
             ContactsContract.RawContacts.VERSION,
+            ContactsContract.RawContacts.STARRED,
         )
         val DATA_STRING_COLUMNS = listOf(
             ContactsContract.Data.DATA1,

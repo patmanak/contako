@@ -9,6 +9,7 @@ import com.patmanak.contako.data.local.RoomContactRepository
 import com.patmanak.contako.data.sync.MutationActionRequiredObserver
 import com.patmanak.contako.data.sync.RoomSyncStatusStore
 import com.patmanak.contako.data.sync.composeProductionSharedSyncRuntime
+import com.patmanak.contako.data.sync.productionSyncDependencies
 import com.patmanak.contako.domain.model.ContactValueKind
 import com.patmanak.contako.domain.repository.SaveResult
 import com.patmanak.contako.domain.sync.SyncTrigger
@@ -71,7 +72,7 @@ class ProtonNominalPendingPhotoRepairDeviceTest {
             val runtime = composeProductionSharedSyncRuntime(
                 context = context,
                 database = database,
-                proton = application.protonGateCRuntime,
+                rawDependencies = productionSyncDependencies(application.protonGateCRuntime),
                 runnerScope = scope,
                 mutationActionRequiredObserver = MutationActionRequiredObserver { diagnostic ->
                     mutationActions += listOfNotNull(

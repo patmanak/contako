@@ -83,6 +83,7 @@ data class ContactEditorState(
     val validationError: UiMessage? = null,
     val saving: Boolean = false,
     val recoveryDraft: DeletionRecoverySummary? = null,
+    val isFavorite: Boolean = false,
 )
 
 data class ContactGroupOption(
@@ -111,6 +112,7 @@ enum class UiMessage {
     SAVE_REJECTED,
     SAVE_FAILED,
     STALE_CONTACT_EDIT,
+    STALE_GROUP_EDIT,
     GROUP_OPERATION_UNAVAILABLE,
     INVALID_PUBLIC_KEY,
     INVALID_LANGUAGE,
@@ -841,6 +843,7 @@ class ContactsViewModel(
         contactEditor.value = ContactEditorState(
             draftGeneration = ++nextContactEditorGeneration,
             original = normalizedContact,
+            isFavorite = normalizedContact?.isFavorite == true,
             firstName = normalizedContact?.firstName.orEmpty(),
             lastName = normalizedContact?.lastName.orEmpty(),
             displayName = normalizedContact?.displayName.orEmpty(),
@@ -936,6 +939,7 @@ class ContactsViewModel(
             } else value
         }
         val contact = (original ?: CanonicalContact(accountId = accountId, id = "")).copy(
+            isFavorite = editor.isFavorite,
             firstName = editor.firstName,
             lastName = editor.lastName,
             displayName = editor.displayName,
@@ -1347,7 +1351,7 @@ class ContactsViewModel(
             }
         }) {
             val result = try {
-                repository.saveGroup(group)
+                repository.saveGroup(group, editor.original)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -1371,7 +1375,8 @@ class ContactsViewModel(
                     onMutationCommitted()
                 }
                 is SaveResult.Rejected -> if (ownsEditor) groupEditor.value = editor.copy(
-                    validationError = UiMessage.SAVE_REJECTED,
+                    validationError = if (com.patmanak.contako.domain.repository.SaveValidationIssue.STALE_GROUP_EDIT in result.issues)
+                        UiMessage.STALE_GROUP_EDIT else UiMessage.SAVE_REJECTED,
                 )
             }
         }
@@ -1534,12 +1539,12 @@ private fun Flow<SyncActivity>.holdVisible(minVisibleMillis: Long): Flow<SyncAct
 }
 
 private fun ContactEditorState.isDirty(): Boolean = original?.let { contact ->
-    firstName != contact.firstName || lastName != contact.lastName || displayName != contact.displayName ||
+    isFavorite != contact.isFavorite || firstName != contact.firstName || lastName != contact.lastName || displayName != contact.displayName ||
         values != contact.values.filter { it.kind in ContactsViewModel.EDITABLE_VALUE_KINDS } ||
         images != contact.values.filter { it.kind == ContactValueKind.PHOTO || it.kind == ContactValueKind.LOGO }
             .sortedWith(compareBy<ContactValue> { it.kind }.thenBy(ContactValue::order)) ||
         selectedGroupAssignments != initialGroupAssignments
-} ?: (firstName.isNotEmpty() || lastName.isNotEmpty() || displayName.isNotEmpty() ||
+} ?: (isFavorite || firstName.isNotEmpty() || lastName.isNotEmpty() || displayName.isNotEmpty() ||
     values.any { it.value.isNotEmpty() } || images.any { it.value.isNotEmpty() } ||
     selectedGroupAssignments.isNotEmpty())
 

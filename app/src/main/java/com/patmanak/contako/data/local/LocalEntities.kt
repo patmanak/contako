@@ -31,6 +31,7 @@ internal data class ContactEntity(
     @ColumnInfo(name = "pending_mutation_revision") val pendingMutationRevision: Long?,
     @ColumnInfo(name = "conflict_state") val conflictState: String?,
     @ColumnInfo(name = "is_deleted") val isDeleted: Boolean,
+    @ColumnInfo(name = "is_favorite", defaultValue = "0") val isFavorite: Boolean = false,
 )
 
 @Entity(

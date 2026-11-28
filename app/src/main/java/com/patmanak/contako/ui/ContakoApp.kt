@@ -16,6 +16,7 @@ import androidx.compose.ui.layout.ContentScale
 import com.patmanak.contako.ui.components.rememberContactImage
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Box
@@ -1425,6 +1426,12 @@ private fun ContactEditorScreen(editor: ContactEditorState, viewModel: ContactsV
                                 modifier = Modifier.clickable(role = Role.Button) { selectImage(ContactValueKind.PHOTO) }
                                     .semantics { contentDescription = photoAction })
                         }
+                        Row(Modifier.toggleable(value = editor.isFavorite, role = Role.Checkbox,
+                            onValueChange = { viewModel.updateContactEditor(editor.copy(isFavorite = it)) })
+                            .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = editor.isFavorite, onCheckedChange = null)
+                            Text(stringResource(R.string.contact_favorite), Modifier.padding(start = 8.dp))
+                        }
                         EditorField(stringResource(R.string.field_first_name), editor.firstName) {
                             viewModel.updateContactEditor(editor.copy(firstName = it))
                         }
@@ -2363,12 +2370,14 @@ private fun ContactDetail(contact: CanonicalContact?, groups: List<ContactGroup>
                         .semantics { contentDescription = requireNotNull(singleImageLabel) }
                     else Modifier,
                 )
-                Text(
-                    contact.resolvedDisplayName,
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                    if (contact.isFavorite) Icon(Icons.Default.Star,
+                        contentDescription = stringResource(R.string.contact_favorite),
+                        tint = MaterialTheme.colorScheme.primary)
+                    Text(contact.resolvedDisplayName, style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                }
                 val nameParts = listOf(
                     R.string.field_first_name to contact.firstName,
                     R.string.field_last_name to contact.lastName,
@@ -3233,6 +3242,7 @@ private fun uiMessage(message: UiMessage): String = stringResource(when (message
     UiMessage.SAVE_REJECTED -> R.string.error_save_rejected
     UiMessage.SAVE_FAILED -> R.string.error_save_failed
     UiMessage.STALE_CONTACT_EDIT -> R.string.error_stale_contact_edit
+    UiMessage.STALE_GROUP_EDIT -> R.string.error_stale_group_edit
     UiMessage.GROUP_OPERATION_UNAVAILABLE -> R.string.error_group_operation_unavailable
     UiMessage.INVALID_PUBLIC_KEY -> R.string.error_public_key
     UiMessage.INVALID_LANGUAGE -> R.string.error_language

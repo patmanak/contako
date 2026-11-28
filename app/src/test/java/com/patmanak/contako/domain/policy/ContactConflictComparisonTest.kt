@@ -10,6 +10,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ContactConflictComparisonTest {
+    @Test fun favoriteDivergenceRemainsVisibleBetweenConflictSnapshots() {
+        val local = CanonicalContact("account", "contact", isFavorite = true)
+        val rows = ContactConflictComparison.compare(local, local.copy(isFavorite = false))
+        val difference = rows.single { it.difference != ConflictDifference.SAME }
+        assertEquals(ConflictField.FAVORITE, difference.field)
+        assertEquals("true", difference.localText)
+        assertEquals("false", difference.protonText)
+    }
+
     @Test fun noteOnlyChangeAppearsBeforeIdenticalNamesAndPreservesCompleteValues() {
         val local = contact(listOf(value(ContactValueKind.NOTE, "Une note Straße 東京")))
         val remote = local.copy(id = "remote-contact", values = listOf(local.values.single().copy(value = "Another note")))

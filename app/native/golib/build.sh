@@ -23,7 +23,7 @@ while (($#)); do
 done
 [[ "$(uname -s)" == Linux ]] || { echo LINUX_REFERENCE_REQUIRED >&2; exit 1; }
 [[ -x "$go_home/bin/go" ]] || { echo GO_HOME_INVALID >&2; exit 1; }
-[[ "$("$go_home/bin/go" env GOVERSION)" == go1.27.1 ]] || { echo GO_1_27_1_REQUIRED >&2; exit 1; }
+[[ "$("$go_home/bin/go" env GOVERSION)" == go1.27.4 ]] || { echo GO_1_27_4_REQUIRED >&2; exit 1; }
 [[ -x "$java_home/bin/javac" ]] || { echo JAVA_HOME_INVALID >&2; exit 1; }
 "$java_home/bin/javac" -version 2>&1 | grep -Eq '^javac 21([.]|$)' || { echo JAVA_21_REQUIRED >&2; exit 1; }
 grep -Eq 'Pkg.Revision[[:space:]]*=[[:space:]]*27\.2\.12479018([[:space:]]|$)' "$ndk/source.properties" || { echo NDK_R27C_REQUIRED >&2; exit 1; }

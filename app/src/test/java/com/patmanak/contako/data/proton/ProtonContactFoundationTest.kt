@@ -472,6 +472,27 @@ class ContactCryptoFoundationTest {
     }
 
     @Test
+    fun acceptedCreatePublishesIdentityBeforeFirstRateLimitedReadback() = runTest {
+        val source = FakeContactRemote(emptyList())
+        var accepted: RemoteContactId? = null
+        var reads = 0
+        val limited = object : ProtonContactRemotePort by source {
+            override suspend fun hydrate(userId: UserId, contactId: ContactId): ContactWithCards {
+                reads++
+                assertEquals(contactId.id, accepted?.value)
+                throw ApiException(ApiResult.Error.Http(429, "fixture", retryAfter = 7.seconds, proton = null))
+            }
+        }
+        val gateway = ProtonPublicContactGateway(ACCOUNT, ProtonReadyUserProvider { USER_ID }, limited, FakeCardCrypto())
+        val result = gateway.apply(ACCOUNT, ContactMutation.Create(gateDFixture(2)) { accepted = it })
+        assertEquals(GatewayFailureCategory.RATE_LIMITED, (result as GatewayOutcome.Failure).category)
+        assertEquals(7_000L, result.retryAfterMillis)
+        assertEquals(1, source.createCalls)
+        assertEquals(1, reads)
+        assertEquals("contact-999", accepted?.value)
+    }
+
+    @Test
     fun `02-HYDRATE vCard UID is independent from server contact ID`() = runTest {
         val remote = FakeContactRemote(listOf(contact(0))).apply {
             hydrated = ContactWithCards(contact(0), listOf(ContactCard.Signed("opaque", "signature")))
@@ -1488,12 +1509,12 @@ private class FakeContactRemote(
         return hydrated ?: ContactWithCards(contacts.first { it.id == contactId }, emptyList())
     }
 
-    override suspend fun create(userId: UserId, cards: List<ContactCard>): Contact {
+    override suspend fun create(userId: UserId, cards: List<ContactCard>): ContactId {
         createCalls++
         mutationFailure?.let { throw it }
         return (createResult?.invoke(cards) ?: contact(999)).also {
             hydrated = ContactWithCards(it, cards)
-        }
+        }.id
     }
 
     override suspend fun update(userId: UserId, contactId: ContactId, cards: List<ContactCard>): Contact {

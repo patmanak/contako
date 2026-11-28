@@ -470,7 +470,9 @@ internal class ContakoSyncPassExecutor(
 
     /** Continue successful multi-step intent without WorkManager's failure backoff. */
     private suspend fun drainImmediateProgress(isCancelled: () -> Boolean): MutationDrainResult {
+        val absent = mutationOrchestrator.reconcileBlockedDeletes(account.value, wallClock(), isCancelled)
         var result = mutationOrchestrator.drain(account.value, wallClock(), isCancelled)
+        result = result.copy(reconciledWithoutUpload = result.reconciledWithoutUpload + absent)
         // At most three bounded drains: group metadata, assignment, removal. Larger changes
         // remain durable for scheduling. Never retry a failure or bypass a server retry delay.
         repeat(2) {

@@ -15,6 +15,7 @@ import com.patmanak.contako.data.sync.AndroidSyncStageResultObserver
 import com.patmanak.contako.data.sync.RoomSyncStatusStore
 import com.patmanak.contako.data.sync.SyncPassStageObserver
 import com.patmanak.contako.data.sync.composeProductionSharedSyncRuntime
+import com.patmanak.contako.data.sync.productionSyncDependencies
 import com.patmanak.contako.domain.sync.SyncTrigger
 import java.util.Collections
 import kotlinx.coroutines.CoroutineScope
@@ -51,7 +52,7 @@ class ProtonNominalAndroidDegradationProbeDeviceTest {
             val runtime = composeProductionSharedSyncRuntime(
                 context = context,
                 database = database,
-                proton = application.protonGateCRuntime,
+                rawDependencies = productionSyncDependencies(application.protonGateCRuntime),
                 runnerScope = scope,
                 passStageObserver = SyncPassStageObserver { stages += it.name },
                 androidStageResultObserver = AndroidSyncStageResultObserver { stage, result ->

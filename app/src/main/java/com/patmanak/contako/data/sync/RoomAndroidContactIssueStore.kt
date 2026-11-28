@@ -50,6 +50,23 @@ internal class RoomAndroidContactIssueStore(private val database: ContakoDatabas
             AndroidContactIssueOrigin.INGEST.name, context.providerEpoch) > 0
     }
 
+    /** Clean rows need no ingest commit. A complete, stable reread resolves only their read limit. */
+    suspend fun clearResolvedReadBounds(context: AndroidInteroperabilityContext, cleanContacts: List<AndroidOwnedRawContact>) {
+        val byClaim = cleanContacts.mapNotNull { raw -> raw.canonicalContactIdClaim?.let { it to raw } }.toMap()
+        if (byClaim.isEmpty()) return
+        presentationTransaction {
+            val dao = database.androidContactIssueDao()
+            val issues = dao.getForContactPage(context.account.value, byClaim.keys.toList(), context.providerEpoch)
+            for (issue in issues) {
+                if (issue.origin == AndroidContactIssueOrigin.INGEST.name &&
+                    issue.reason == AndroidIngestActionRequiredReason.CONTACT_READ_BOUND_EXCEEDED.name &&
+                    trustedIngestContact(context, byClaim.getValue(issue.canonicalContactId)) != null
+                ) dao.delete(issue.accountId, issue.canonicalContactId, issue.origin, issue.providerEpoch)
+            }
+            true
+        }
+    }
+
     suspend fun recordProjectionFailure(
         context: AndroidInteroperabilityContext,
         ledger: AndroidProjectionLedgerEntity,

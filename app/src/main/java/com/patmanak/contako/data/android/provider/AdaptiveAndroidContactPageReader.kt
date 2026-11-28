@@ -2,9 +2,8 @@ package com.patmanak.contako.data.android.provider
 
 /**
  * Retry a byte-bounded page with fewer contacts, without changing the provider cursor or
- * weakening the reader's before/after version proof. An individually oversized contact remains
- * an explicit failure; ownership, permission, malformed data and stale observations are never
- * interpreted as a reason to accept less evidence.
+ * weakening the reader's before/after version proof. Only a stable, individually attributed
+ * Data limit can be carried by the reader as a skipped contact. Other failures propagate.
  */
 internal fun readAdaptiveAndroidContactPage(
     initialLimit: Int = 100,

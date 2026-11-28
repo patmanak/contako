@@ -123,19 +123,17 @@ internal class ProtonAuthenticationFlowAdapter(
 }
 
 private fun GatewayOutcome.Failure.toAuthenticationStep(): AuthenticationStep =
-    if (category == GatewayFailureCategory.HUMAN_VERIFICATION_REQUIRED) {
-        AuthenticationStep.HumanVerificationUnavailable
-    } else {
-        AuthenticationStep.Failure(
+    when (category) {
+        GatewayFailureCategory.SIGN_IN_RESTRICTED -> AuthenticationStep.SignInRestricted
+        GatewayFailureCategory.HUMAN_VERIFICATION_REQUIRED -> AuthenticationStep.HumanVerificationUnavailable
+        else -> AuthenticationStep.Failure(
             category = category.toAuthenticationFailure(),
             retryAfterMillis = retryAfterMillis,
         )
     }
 
 private fun GatewayFailureCategory.toAuthenticationFailure(): AuthenticationFailure = when (this) {
-    GatewayFailureCategory.AUTHENTICATION_REQUIRED,
-    GatewayFailureCategory.VALIDATION_REJECTED,
-    -> AuthenticationFailure.REJECTED
+    GatewayFailureCategory.VALIDATION_REJECTED -> AuthenticationFailure.REJECTED
     GatewayFailureCategory.ACCOUNT_ALREADY_CONNECTED -> AuthenticationFailure.ACCOUNT_ALREADY_CONNECTED
     GatewayFailureCategory.NETWORK_UNAVAILABLE -> AuthenticationFailure.OFFLINE
     GatewayFailureCategory.TIMEOUT -> AuthenticationFailure.TIMED_OUT

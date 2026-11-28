@@ -15,10 +15,10 @@ Manifest: `runtime-artifact-licenses.json`
 
 ## Resolved runtime artifacts before shrinking
 
-- `androidx.activity:activity-compose:1.12.4` / `activity-compose-1.12.4.aar` / Apache-2.0
-- `androidx.activity:activity-ktx:1.12.4` / `activity-ktx-1.12.4.aar` / Apache-2.0
-- `androidx.activity:activity:1.12.4` / `activity-1.12.4.aar` / Apache-2.0
-- `androidx.activity:activity:1.12.4` / `activity-1.12.4.aar` / Apache-2.0
+- `androidx.activity:activity-compose:1.13.0` / `activity-compose-1.13.0.aar` / Apache-2.0
+- `androidx.activity:activity-ktx:1.13.0` / `activity-ktx-1.13.0.aar` / Apache-2.0
+- `androidx.activity:activity:1.13.0` / `activity-1.13.0.aar` / Apache-2.0
+- `androidx.activity:activity:1.13.0` / `activity-1.13.0.aar` / Apache-2.0
 - `androidx.annotation:annotation-experimental:1.5.0` / `annotation-experimental-1.5.0.aar` / Apache-2.0
 - `androidx.annotation:annotation-experimental:1.5.0` / `annotation-experimental-1.5.0.aar` / Apache-2.0
 - `androidx.annotation:annotation-jvm:1.9.1` / `annotation-jvm-1.9.1.jar` / Apache-2.0
@@ -27,29 +27,29 @@ Manifest: `runtime-artifact-licenses.json`
 - `androidx.autofill:autofill:1.0.0` / `autofill-1.0.0.aar` / Apache-2.0
 - `androidx.collection:collection-jvm:1.5.0` / `collection-jvm-1.5.0.jar` / Apache-2.0
 - `androidx.collection:collection-ktx:1.5.0` / `collection-ktx-1.5.0.jar` / Apache-2.0
-- `androidx.compose.animation:animation-android:1.10.4` / `animation.aar` / Apache-2.0
-- `androidx.compose.animation:animation-core-android:1.10.4` / `animation-core.aar` / Apache-2.0
-- `androidx.compose.foundation:foundation-android:1.10.4` / `foundation.aar` / Apache-2.0
-- `androidx.compose.foundation:foundation-layout-android:1.10.4` / `foundation-layout.aar` / Apache-2.0
+- `androidx.compose.animation:animation-android:1.11.4` / `animation.aar` / Apache-2.0
+- `androidx.compose.animation:animation-core-android:1.11.4` / `animation-core.aar` / Apache-2.0
+- `androidx.compose.foundation:foundation-android:1.11.4` / `foundation.aar` / Apache-2.0
+- `androidx.compose.foundation:foundation-layout-android:1.11.4` / `foundation-layout.aar` / Apache-2.0
 - `androidx.compose.material3:material3-android:1.4.0` / `material3.aar` / Apache-2.0
 - `androidx.compose.material:material-icons-core-android:1.7.8` / `material-icons-core-release.aar` / Apache-2.0
-- `androidx.compose.material:material-ripple-android:1.10.4` / `material-ripple.aar` / Apache-2.0
-- `androidx.compose.runtime:runtime-android:1.10.4` / `runtime.aar` / Apache-2.0
-- `androidx.compose.runtime:runtime-annotation-android:1.10.4` / `runtime-annotation.aar` / Apache-2.0
-- `androidx.compose.runtime:runtime-retain-android:1.10.4` / `runtime-retain.aar` / Apache-2.0
-- `androidx.compose.runtime:runtime-saveable-android:1.10.4` / `runtime-saveable.aar` / Apache-2.0
-- `androidx.compose.ui:ui-android:1.10.4` / `ui.aar` / Apache-2.0
-- `androidx.compose.ui:ui-geometry-android:1.10.4` / `ui-geometry.aar` / Apache-2.0
-- `androidx.compose.ui:ui-graphics-android:1.10.4` / `ui-graphics.aar` / Apache-2.0
-- `androidx.compose.ui:ui-text-android:1.10.4` / `ui-text.aar` / Apache-2.0
-- `androidx.compose.ui:ui-tooling-preview-android:1.10.4` / `ui-tooling-preview.aar` / Apache-2.0
-- `androidx.compose.ui:ui-unit-android:1.10.4` / `ui-unit.aar` / Apache-2.0
-- `androidx.compose.ui:ui-util-android:1.10.4` / `ui-util.aar` / Apache-2.0
+- `androidx.compose.material:material-ripple-android:1.11.4` / `material-ripple.aar` / Apache-2.0
+- `androidx.compose.runtime:runtime-android:1.11.4` / `runtime.aar` / Apache-2.0
+- `androidx.compose.runtime:runtime-annotation-android:1.11.4` / `runtime-annotation.aar` / Apache-2.0
+- `androidx.compose.runtime:runtime-retain-android:1.11.4` / `runtime-retain.aar` / Apache-2.0
+- `androidx.compose.runtime:runtime-saveable-android:1.11.4` / `runtime-saveable.aar` / Apache-2.0
+- `androidx.compose.ui:ui-android:1.11.4` / `ui.aar` / Apache-2.0
+- `androidx.compose.ui:ui-geometry-android:1.11.4` / `ui-geometry.aar` / Apache-2.0
+- `androidx.compose.ui:ui-graphics-android:1.11.4` / `ui-graphics.aar` / Apache-2.0
+- `androidx.compose.ui:ui-text-android:1.11.4` / `ui-text.aar` / Apache-2.0
+- `androidx.compose.ui:ui-tooling-preview-android:1.11.4` / `ui-tooling-preview.aar` / Apache-2.0
+- `androidx.compose.ui:ui-unit-android:1.11.4` / `ui-unit.aar` / Apache-2.0
+- `androidx.compose.ui:ui-util-android:1.11.4` / `ui-util.aar` / Apache-2.0
 - `androidx.concurrent:concurrent-futures:1.1.0` / `concurrent-futures-1.1.0.jar` / Apache-2.0
-- `androidx.core:core-ktx:1.17.0` / `core-ktx-1.17.0.aar` / Apache-2.0
+- `androidx.core:core-ktx:1.18.0` / `core-ktx-1.18.0.aar` / Apache-2.0
 - `androidx.core:core-viewtree:1.0.0` / `core-viewtree-1.0.0.aar` / Apache-2.0
-- `androidx.core:core:1.17.0` / `core-1.17.0.aar` / Apache-2.0
-- `androidx.core:core:1.17.0` / `core-1.17.0.aar` / Apache-2.0
+- `androidx.core:core:1.18.0` / `core-1.18.0.aar` / Apache-2.0
+- `androidx.core:core:1.18.0` / `core-1.18.0.aar` / Apache-2.0
 - `androidx.customview:customview-poolingcontainer:1.0.0` / `customview-poolingcontainer-1.0.0.aar` / Apache-2.0
 - `androidx.customview:customview:1.0.0` / `customview-1.0.0.aar` / Apache-2.0
 - `androidx.datastore:datastore-android:1.1.7` / `datastore-release.aar` / Apache-2.0
@@ -83,13 +83,13 @@ Manifest: `runtime-artifact-licenses.json`
 - `androidx.lifecycle:lifecycle-viewmodel:2.10.0` / `lifecycle-viewmodel-2.10.0.aar` / Apache-2.0
 - `androidx.loader:loader:1.0.0` / `loader-1.0.0.aar` / Apache-2.0
 - `androidx.localbroadcastmanager:localbroadcastmanager:1.0.0` / `localbroadcastmanager-1.0.0.aar` / Apache-2.0
-- `androidx.navigationevent:navigationevent-android:1.0.2` / `navigationevent.aar` / Apache-2.0
-- `androidx.navigationevent:navigationevent-compose-android:1.0.2` / `navigationevent-compose.aar` / Apache-2.0
+- `androidx.navigationevent:navigationevent-android:1.0.0` / `navigationevent.aar` / Apache-2.0
+- `androidx.navigationevent:navigationevent-compose-android:1.0.0` / `navigationevent-compose.aar` / Apache-2.0
 - `androidx.print:print:1.0.0` / `print-1.0.0.aar` / Apache-2.0
 - `androidx.profileinstaller:profileinstaller:1.4.0` / `profileinstaller-1.4.0.aar` / Apache-2.0
-- `androidx.room:room-common-jvm:2.8.4` / `room-common-jvm-2.8.4.jar` / Apache-2.0
-- `androidx.room:room-ktx:2.8.4` / `room-ktx-2.8.4.aar` / Apache-2.0
-- `androidx.room:room-runtime-android:2.8.4` / `room-runtime.aar` / Apache-2.0
+- `androidx.room:room-common-jvm:2.8.5` / `room-common-jvm-2.8.5.jar` / Apache-2.0
+- `androidx.room:room-ktx:2.8.5` / `room-ktx-2.8.5.aar` / Apache-2.0
+- `androidx.room:room-runtime-android:2.8.5` / `room-runtime.aar` / Apache-2.0
 - `androidx.savedstate:savedstate-android:1.4.0` / `savedstate.aar` / Apache-2.0
 - `androidx.savedstate:savedstate-compose-android:1.4.0` / `savedstate-compose.aar` / Apache-2.0
 - `androidx.savedstate:savedstate-ktx:1.4.0` / `savedstate-ktx-1.4.0.aar` / Apache-2.0
@@ -101,7 +101,7 @@ Manifest: `runtime-artifact-licenses.json`
 - `androidx.transition:transition:1.6.0` / `transition-1.6.0.aar` / Apache-2.0
 - `androidx.versionedparcelable:versionedparcelable:1.1.1` / `versionedparcelable-1.1.1.aar` / Apache-2.0
 - `androidx.viewpager:viewpager:1.0.0` / `viewpager-1.0.0.aar` / Apache-2.0
-- `androidx.webkit:webkit:1.17.0` / `webkit-1.17.0.aar` / Apache-2.0
+- `androidx.webkit:webkit:1.18.0` / `webkit-1.18.0.aar` / Apache-2.0
 - `androidx.window:window-core-android:1.5.0` / `window-core.aar` / Apache-2.0
 - `androidx.window:window:1.5.0` / `window-1.5.0.aar` / Apache-2.0
 - `androidx.work:work-runtime-ktx:2.8.1` / `work-runtime-ktx-2.8.1.aar` / Apache-2.0
@@ -122,7 +122,7 @@ Manifest: `runtime-artifact-licenses.json`
 - `com.google.guava:listenablefuture:1.0` / `listenablefuture-1.0.jar` / Apache-2.0
 - `com.googlecode.ez-vcard:ez-vcard:0.11.3` / `ez-vcard-0.11.3.jar` / BSD-2-Clause-FreeBSD
 - `com.jakewharton.retrofit:retrofit2-kotlinx-serialization-converter:1.0.0` / `retrofit2-kotlinx-serialization-converter-1.0.0.jar` / Apache-2.0
-- `com.patmanak.contako.crypto:android-golib:2.10.0-2-go1.27.1-16k-linux2` / `android-golib-2.10.0-2-go1.27.1-16k-linux2.aar` / GPL-3.0-only
+- `com.patmanak.contako.crypto:android-golib:2.11.1-go1.27.4-16k-linux2` / `android-golib-2.11.1-go1.27.4-16k-linux2.aar` / GPL-3.0-only
 - `com.squareup.okhttp3:logging-interceptor:4.12.0` / `logging-interceptor-4.12.0.jar` / Apache-2.0
 - `com.squareup.okhttp3:okhttp:4.12.0` / `okhttp-4.12.0.jar` / Apache-2.0
 - `com.squareup.okio:okio-jvm:3.6.0` / `okio-jvm-3.6.0.jar` / Apache-2.0
@@ -180,10 +180,10 @@ Manifest: `runtime-artifact-licenses.json`
 - `org.jetbrains.kotlin:kotlin-parcelize-runtime:2.1.0` / `kotlin-parcelize-runtime-2.1.0.jar` / Apache-2.0
 - `org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.9.10` / `kotlin-stdlib-jdk7-1.9.10.jar` / Apache-2.0
 - `org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.9.10` / `kotlin-stdlib-jdk8-1.9.10.jar` / Apache-2.0
-- `org.jetbrains.kotlin:kotlin-stdlib:2.2.20` / `kotlin-stdlib-2.2.20.jar` / Apache-2.0
+- `org.jetbrains.kotlin:kotlin-stdlib:2.2.21` / `kotlin-stdlib-2.2.21.jar` / Apache-2.0
 - `org.jetbrains.kotlinx:atomicfu-jvm:0.23.2` / `atomicfu-jvm-0.23.2.jar` / Apache-2.0
-- `org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0` / `kotlinx-coroutines-android-1.9.0.jar` / Apache-2.0
-- `org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.9.0` / `kotlinx-coroutines-core-jvm-1.9.0.jar` / Apache-2.0
+- `org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0` / `kotlinx-coroutines-android-1.11.0.jar` / Apache-2.0
+- `org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0` / `kotlinx-coroutines-core-jvm-1.11.0.jar` / Apache-2.0
 - `org.jetbrains.kotlinx:kotlinx-datetime-jvm:0.4.0` / `kotlinx-datetime-jvm-0.4.0.jar` / Apache-2.0
 - `org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.7.3` / `kotlinx-serialization-core-jvm-1.7.3.jar` / Apache-2.0
 - `org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.7.3` / `kotlinx-serialization-json-jvm-1.7.3.jar` / Apache-2.0
@@ -197,7 +197,7 @@ Manifest: `runtime-artifact-licenses.json`
 
 ## Preserved embedded licenses, notices, and copyrights
 
-### `androidx.activity:activity-compose:1.12.4` / `activity-compose-1.12.4.aar`
+### `androidx.activity:activity-compose:1.13.0` / `activity-compose-1.13.0.aar`
 
 Embedded entry: `META-INF/androidx/activity/activity-compose/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -381,7 +381,7 @@ SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
        END OF TERMS AND CONDITIONS
 
 
-### `androidx.activity:activity-ktx:1.12.4` / `activity-ktx-1.12.4.aar`
+### `androidx.activity:activity-ktx:1.13.0` / `activity-ktx-1.13.0.aar`
 
 Embedded entry: `META-INF/androidx/activity/activity-ktx/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -565,7 +565,7 @@ SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
        END OF TERMS AND CONDITIONS
 
 
-### `androidx.activity:activity:1.12.4` / `activity-1.12.4.aar`
+### `androidx.activity:activity:1.13.0` / `activity-1.13.0.aar`
 
 Embedded entry: `META-INF/androidx/activity/activity/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -749,7 +749,7 @@ SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
        END OF TERMS AND CONDITIONS
 
 
-### `androidx.activity:activity:1.12.4` / `activity-1.12.4.aar`
+### `androidx.activity:activity:1.13.0` / `activity-1.13.0.aar`
 
 Embedded entry: `META-INF/androidx/activity/activity/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -1853,7 +1853,7 @@ SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
        END OF TERMS AND CONDITIONS
 
 
-### `androidx.compose.animation:animation-android:1.10.4` / `animation.aar`
+### `androidx.compose.animation:animation-android:1.11.4` / `animation.aar`
 
 Embedded entry: `META-INF/androidx/compose/animation/animation/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -2037,7 +2037,7 @@ SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
        END OF TERMS AND CONDITIONS
 
 
-### `androidx.compose.animation:animation-core-android:1.10.4` / `animation-core.aar`
+### `androidx.compose.animation:animation-core-android:1.11.4` / `animation-core.aar`
 
 Embedded entry: `META-INF/androidx/compose/animation/animation-core/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -2221,7 +2221,7 @@ SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
        END OF TERMS AND CONDITIONS
 
 
-### `androidx.compose.foundation:foundation-android:1.10.4` / `foundation.aar`
+### `androidx.compose.foundation:foundation-android:1.11.4` / `foundation.aar`
 
 Embedded entry: `META-INF/androidx/compose/foundation/foundation/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -2405,7 +2405,7 @@ SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
        END OF TERMS AND CONDITIONS
 
 
-### `androidx.compose.foundation:foundation-layout-android:1.10.4` / `foundation-layout.aar`
+### `androidx.compose.foundation:foundation-layout-android:1.11.4` / `foundation-layout.aar`
 
 Embedded entry: `META-INF/androidx/compose/foundation/foundation-layout/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -2773,7 +2773,7 @@ SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
        END OF TERMS AND CONDITIONS
 
 
-### `androidx.compose.material:material-ripple-android:1.10.4` / `material-ripple.aar`
+### `androidx.compose.material:material-ripple-android:1.11.4` / `material-ripple.aar`
 
 Embedded entry: `META-INF/androidx/compose/material/material-ripple/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -2957,7 +2957,7 @@ SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
        END OF TERMS AND CONDITIONS
 
 
-### `androidx.compose.runtime:runtime-android:1.10.4` / `runtime.aar`
+### `androidx.compose.runtime:runtime-android:1.11.4` / `runtime.aar`
 
 Embedded entry: `META-INF/androidx/compose/runtime/runtime/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -3141,7 +3141,7 @@ SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
        END OF TERMS AND CONDITIONS
 
 
-### `androidx.compose.runtime:runtime-annotation-android:1.10.4` / `runtime-annotation.aar`
+### `androidx.compose.runtime:runtime-annotation-android:1.11.4` / `runtime-annotation.aar`
 
 Embedded entry: `META-INF/androidx/compose/runtime/runtime-annotation/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -3325,7 +3325,7 @@ SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
        END OF TERMS AND CONDITIONS
 
 
-### `androidx.compose.runtime:runtime-retain-android:1.10.4` / `runtime-retain.aar`
+### `androidx.compose.runtime:runtime-retain-android:1.11.4` / `runtime-retain.aar`
 
 Embedded entry: `META-INF/androidx/compose/runtime/runtime-retain/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -3509,7 +3509,7 @@ SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
        END OF TERMS AND CONDITIONS
 
 
-### `androidx.compose.runtime:runtime-saveable-android:1.10.4` / `runtime-saveable.aar`
+### `androidx.compose.runtime:runtime-saveable-android:1.11.4` / `runtime-saveable.aar`
 
 Embedded entry: `META-INF/androidx/compose/runtime/runtime-saveable/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -3693,7 +3693,7 @@ SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
        END OF TERMS AND CONDITIONS
 
 
-### `androidx.compose.ui:ui-android:1.10.4` / `ui.aar`
+### `androidx.compose.ui:ui-android:1.11.4` / `ui.aar`
 
 Embedded entry: `META-INF/androidx/compose/ui/ui/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -3877,7 +3877,7 @@ SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
        END OF TERMS AND CONDITIONS
 
 
-### `androidx.compose.ui:ui-geometry-android:1.10.4` / `ui-geometry.aar`
+### `androidx.compose.ui:ui-geometry-android:1.11.4` / `ui-geometry.aar`
 
 Embedded entry: `META-INF/androidx/compose/ui/ui-geometry/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -4061,7 +4061,7 @@ SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
        END OF TERMS AND CONDITIONS
 
 
-### `androidx.compose.ui:ui-graphics-android:1.10.4` / `ui-graphics.aar`
+### `androidx.compose.ui:ui-graphics-android:1.11.4` / `ui-graphics.aar`
 
 Embedded entry: `META-INF/androidx/compose/ui/ui-graphics/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -4245,7 +4245,7 @@ SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
        END OF TERMS AND CONDITIONS
 
 
-### `androidx.compose.ui:ui-text-android:1.10.4` / `ui-text.aar`
+### `androidx.compose.ui:ui-text-android:1.11.4` / `ui-text.aar`
 
 Embedded entry: `META-INF/androidx/compose/ui/ui-text/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -4429,7 +4429,7 @@ SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
        END OF TERMS AND CONDITIONS
 
 
-### `androidx.compose.ui:ui-tooling-preview-android:1.10.4` / `ui-tooling-preview.aar`
+### `androidx.compose.ui:ui-tooling-preview-android:1.11.4` / `ui-tooling-preview.aar`
 
 Embedded entry: `META-INF/androidx/compose/ui/ui-tooling-preview/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -4613,7 +4613,7 @@ SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
        END OF TERMS AND CONDITIONS
 
 
-### `androidx.compose.ui:ui-unit-android:1.10.4` / `ui-unit.aar`
+### `androidx.compose.ui:ui-unit-android:1.11.4` / `ui-unit.aar`
 
 Embedded entry: `META-INF/androidx/compose/ui/ui-unit/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -4797,7 +4797,7 @@ SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
        END OF TERMS AND CONDITIONS
 
 
-### `androidx.compose.ui:ui-util-android:1.10.4` / `ui-util.aar`
+### `androidx.compose.ui:ui-util-android:1.11.4` / `ui-util.aar`
 
 Embedded entry: `META-INF/androidx/compose/ui/ui-util/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -4981,7 +4981,7 @@ SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
        END OF TERMS AND CONDITIONS
 
 
-### `androidx.core:core-ktx:1.17.0` / `core-ktx-1.17.0.aar`
+### `androidx.core:core-ktx:1.18.0` / `core-ktx-1.18.0.aar`
 
 Embedded entry: `META-INF/androidx/core/core-ktx/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -5349,7 +5349,7 @@ SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
        END OF TERMS AND CONDITIONS
 
 
-### `androidx.core:core:1.17.0` / `core-1.17.0.aar`
+### `androidx.core:core:1.18.0` / `core-1.18.0.aar`
 
 Embedded entry: `META-INF/androidx/core/core/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -5533,7 +5533,7 @@ SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
        END OF TERMS AND CONDITIONS
 
 
-### `androidx.core:core:1.17.0` / `core-1.17.0.aar`
+### `androidx.core:core:1.18.0` / `core-1.18.0.aar`
 
 Embedded entry: `META-INF/androidx/core/core/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -8845,7 +8845,7 @@ SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
        END OF TERMS AND CONDITIONS
 
 
-### `androidx.navigationevent:navigationevent-android:1.0.2` / `navigationevent.aar`
+### `androidx.navigationevent:navigationevent-android:1.0.0` / `navigationevent.aar`
 
 Embedded entry: `META-INF/androidx/navigationevent/navigationevent/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -9029,7 +9029,7 @@ SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
        END OF TERMS AND CONDITIONS
 
 
-### `androidx.navigationevent:navigationevent-compose-android:1.0.2` / `navigationevent-compose.aar`
+### `androidx.navigationevent:navigationevent-compose-android:1.0.0` / `navigationevent-compose.aar`
 
 Embedded entry: `META-INF/androidx/navigationevent/navigationevent-compose/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -9397,7 +9397,7 @@ SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
        END OF TERMS AND CONDITIONS
 
 
-### `androidx.room:room-common-jvm:2.8.4` / `room-common-jvm-2.8.4.jar`
+### `androidx.room:room-common-jvm:2.8.5` / `room-common-jvm-2.8.5.jar`
 
 Embedded entry: `META-INF/androidx/room/room-common/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -9581,7 +9581,7 @@ SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
        END OF TERMS AND CONDITIONS
 
 
-### `androidx.room:room-ktx:2.8.4` / `room-ktx-2.8.4.aar`
+### `androidx.room:room-ktx:2.8.5` / `room-ktx-2.8.5.aar`
 
 Embedded entry: `META-INF/androidx/room/room-ktx/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -9765,7 +9765,7 @@ SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
        END OF TERMS AND CONDITIONS
 
 
-### `androidx.room:room-runtime-android:2.8.4` / `room-runtime.aar`
+### `androidx.room:room-runtime-android:2.8.5` / `room-runtime.aar`
 
 Embedded entry: `META-INF/androidx/room/room-runtime/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -11237,7 +11237,7 @@ SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
        END OF TERMS AND CONDITIONS
 
 
-### `androidx.webkit:webkit:1.17.0` / `webkit-1.17.0.aar`
+### `androidx.webkit:webkit:1.18.0` / `webkit-1.18.0.aar`
 
 Embedded entry: `META-INF/androidx/webkit/webkit/LICENSE.txt`
 SHA-256: `0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594`
@@ -12499,7 +12499,7 @@ SHA-256: `B06D21D5C87EE245282AB5895813252E61573C99D15323A849ACE309A311FC8B`
     either expressed or implied, of the FreeBSD Project.
 
 
-### `com.patmanak.contako.crypto:android-golib:2.10.0-2-go1.27.1-16k-linux2` / `android-golib-2.10.0-2-go1.27.1-16k-linux2.aar`
+### `com.patmanak.contako.crypto:android-golib:2.11.1-go1.27.4-16k-linux2` / `android-golib-2.11.1-go1.27.4-16k-linux2.aar`
 
 Embedded entry: `legal/github.com_cloudflare_circl/LICENSE`
 SHA-256: `B0DA1764FE4D13D610B695536FC3F2EBC362482D053A1CD258E36975BC6B97A7`
@@ -12563,7 +12563,7 @@ SHA-256: `B0DA1764FE4D13D610B695536FC3F2EBC362482D053A1CD258E36975BC6B97A7`
     OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
-### `com.patmanak.contako.crypto:android-golib:2.10.0-2-go1.27.1-16k-linux2` / `android-golib-2.10.0-2-go1.27.1-16k-linux2.aar`
+### `com.patmanak.contako.crypto:android-golib:2.11.1-go1.27.4-16k-linux2` / `android-golib-2.11.1-go1.27.4-16k-linux2.aar`
 
 Embedded entry: `legal/github.com_cronokirby_saferith/LICENSE`
 SHA-256: `6D18204BD2F491153E8AD86767BDCCEDAF238E2A7BC2A1FEE592888DFCFE2735`
@@ -12589,7 +12589,7 @@ SHA-256: `6D18204BD2F491153E8AD86767BDCCEDAF238E2A7BC2A1FEE592888DFCFE2735`
     SOFTWARE.
 
 
-### `com.patmanak.contako.crypto:android-golib:2.10.0-2-go1.27.1-16k-linux2` / `android-golib-2.10.0-2-go1.27.1-16k-linux2.aar`
+### `com.patmanak.contako.crypto:android-golib:2.11.1-go1.27.4-16k-linux2` / `android-golib-2.11.1-go1.27.4-16k-linux2.aar`
 
 Embedded entry: `legal/github.com_pkg_errors/LICENSE`
 SHA-256: `8D427FD87BC9579EA368FDE3D49F9CA22EAC857F91A9DEC7E3004BDFAB7DEE86`
@@ -12619,7 +12619,7 @@ SHA-256: `8D427FD87BC9579EA368FDE3D49F9CA22EAC857F91A9DEC7E3004BDFAB7DEE86`
     OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
-### `com.patmanak.contako.crypto:android-golib:2.10.0-2-go1.27.1-16k-linux2` / `android-golib-2.10.0-2-go1.27.1-16k-linux2.aar`
+### `com.patmanak.contako.crypto:android-golib:2.11.1-go1.27.4-16k-linux2` / `android-golib-2.11.1-go1.27.4-16k-linux2.aar`
 
 Embedded entry: `legal/github.com_ProtonMail_bcrypt/LICENSE`
 SHA-256: `DA4B77EA67EEA3548AAC445741CD70CFBD87E2A5BCBB03A2BB85ABDA0E2FA3C1`
@@ -12655,7 +12655,7 @@ SHA-256: `DA4B77EA67EEA3548AAC445741CD70CFBD87E2A5BCBB03A2BB85ABDA0E2FA3C1`
     OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
-### `com.patmanak.contako.crypto:android-golib:2.10.0-2-go1.27.1-16k-linux2` / `android-golib-2.10.0-2-go1.27.1-16k-linux2.aar`
+### `com.patmanak.contako.crypto:android-golib:2.11.1-go1.27.4-16k-linux2` / `android-golib-2.11.1-go1.27.4-16k-linux2.aar`
 
 Embedded entry: `legal/github.com_ProtonMail_go-crypto/LICENSE`
 SHA-256: `2D36597F7117C38B006835AE7F537487207D8EC407AA9D9980794B2030CBC067`
@@ -12689,7 +12689,7 @@ SHA-256: `2D36597F7117C38B006835AE7F537487207D8EC407AA9D9980794B2030CBC067`
     OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
-### `com.patmanak.contako.crypto:android-golib:2.10.0-2-go1.27.1-16k-linux2` / `android-golib-2.10.0-2-go1.27.1-16k-linux2.aar`
+### `com.patmanak.contako.crypto:android-golib:2.11.1-go1.27.4-16k-linux2` / `android-golib-2.11.1-go1.27.4-16k-linux2.aar`
 
 Embedded entry: `legal/github.com_ProtonMail_go-mime/LICENSE`
 SHA-256: `503BDCB689E2033376CAA35EB66F170920221E96706DA77BE941804BC4F36422`
@@ -12717,7 +12717,7 @@ SHA-256: `503BDCB689E2033376CAA35EB66F170920221E96706DA77BE941804BC4F36422`
     IN THE SOFTWARE.
 
 
-### `com.patmanak.contako.crypto:android-golib:2.10.0-2-go1.27.1-16k-linux2` / `android-golib-2.10.0-2-go1.27.1-16k-linux2.aar`
+### `com.patmanak.contako.crypto:android-golib:2.11.1-go1.27.4-16k-linux2` / `android-golib-2.11.1-go1.27.4-16k-linux2.aar`
 
 Embedded entry: `legal/github.com_ProtonMail_go-srp/LICENSE.txt`
 SHA-256: `3815168F9A124EFFEBB1AC464ED32859988FBDB103699E8D0EE942DD8BDBBB2C`
@@ -12745,7 +12745,7 @@ SHA-256: `3815168F9A124EFFEBB1AC464ED32859988FBDB103699E8D0EE942DD8BDBBB2C`
     THE SOFTWARE.
 
 
-### `com.patmanak.contako.crypto:android-golib:2.10.0-2-go1.27.1-16k-linux2` / `android-golib-2.10.0-2-go1.27.1-16k-linux2.aar`
+### `com.patmanak.contako.crypto:android-golib:2.11.1-go1.27.4-16k-linux2` / `android-golib-2.11.1-go1.27.4-16k-linux2.aar`
 
 Embedded entry: `legal/github.com_ProtonMail_gopenpgp_v2/LICENSE`
 SHA-256: `503BDCB689E2033376CAA35EB66F170920221E96706DA77BE941804BC4F36422`
@@ -12773,7 +12773,7 @@ SHA-256: `503BDCB689E2033376CAA35EB66F170920221E96706DA77BE941804BC4F36422`
     IN THE SOFTWARE.
 
 
-### `com.patmanak.contako.crypto:android-golib:2.10.0-2-go1.27.1-16k-linux2` / `android-golib-2.10.0-2-go1.27.1-16k-linux2.aar`
+### `com.patmanak.contako.crypto:android-golib:2.11.1-go1.27.4-16k-linux2` / `android-golib-2.11.1-go1.27.4-16k-linux2.aar`
 
 Embedded entry: `legal/Go/LICENSE`
 SHA-256: `911F8F5782931320F5B8D1160A76365B83AEA6447EE6C04FA6D5591467DB9DAD`
@@ -12807,7 +12807,7 @@ SHA-256: `911F8F5782931320F5B8D1160A76365B83AEA6447EE6C04FA6D5591467DB9DAD`
     OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
-### `com.patmanak.contako.crypto:android-golib:2.10.0-2-go1.27.1-16k-linux2` / `android-golib-2.10.0-2-go1.27.1-16k-linux2.aar`
+### `com.patmanak.contako.crypto:android-golib:2.11.1-go1.27.4-16k-linux2` / `android-golib-2.11.1-go1.27.4-16k-linux2.aar`
 
 Embedded entry: `legal/golang.org_x_crypto/LICENSE`
 SHA-256: `911F8F5782931320F5B8D1160A76365B83AEA6447EE6C04FA6D5591467DB9DAD`
@@ -12841,7 +12841,7 @@ SHA-256: `911F8F5782931320F5B8D1160A76365B83AEA6447EE6C04FA6D5591467DB9DAD`
     OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
-### `com.patmanak.contako.crypto:android-golib:2.10.0-2-go1.27.1-16k-linux2` / `android-golib-2.10.0-2-go1.27.1-16k-linux2.aar`
+### `com.patmanak.contako.crypto:android-golib:2.11.1-go1.27.4-16k-linux2` / `android-golib-2.11.1-go1.27.4-16k-linux2.aar`
 
 Embedded entry: `legal/golang.org_x_mobile/LICENSE`
 SHA-256: `911F8F5782931320F5B8D1160A76365B83AEA6447EE6C04FA6D5591467DB9DAD`
@@ -12875,7 +12875,7 @@ SHA-256: `911F8F5782931320F5B8D1160A76365B83AEA6447EE6C04FA6D5591467DB9DAD`
     OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
-### `com.patmanak.contako.crypto:android-golib:2.10.0-2-go1.27.1-16k-linux2` / `android-golib-2.10.0-2-go1.27.1-16k-linux2.aar`
+### `com.patmanak.contako.crypto:android-golib:2.11.1-go1.27.4-16k-linux2` / `android-golib-2.11.1-go1.27.4-16k-linux2.aar`
 
 Embedded entry: `legal/golang.org_x_sys/LICENSE`
 SHA-256: `911F8F5782931320F5B8D1160A76365B83AEA6447EE6C04FA6D5591467DB9DAD`
@@ -12909,7 +12909,7 @@ SHA-256: `911F8F5782931320F5B8D1160A76365B83AEA6447EE6C04FA6D5591467DB9DAD`
     OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
-### `com.patmanak.contako.crypto:android-golib:2.10.0-2-go1.27.1-16k-linux2` / `android-golib-2.10.0-2-go1.27.1-16k-linux2.aar`
+### `com.patmanak.contako.crypto:android-golib:2.11.1-go1.27.4-16k-linux2` / `android-golib-2.11.1-go1.27.4-16k-linux2.aar`
 
 Embedded entry: `legal/golang.org_x_text/LICENSE`
 SHA-256: `911F8F5782931320F5B8D1160A76365B83AEA6447EE6C04FA6D5591467DB9DAD`

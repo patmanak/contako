@@ -101,6 +101,7 @@ internal class AndroidProviderRowCodec(
         canonicalContactId: String,
         expectedRawContactId: Long,
         rows: List<AndroidOwnedDataRow>,
+        isFavorite: Boolean = false,
     ): AndroidContactSnapshot {
         if (canonicalContactId.isBlank() || canonicalContactId.length > MAX_ID_LENGTH || expectedRawContactId <= 0) {
             fail(AndroidProviderRowCodecFailure.ACCOUNT_SCOPE_MISMATCH)
@@ -125,7 +126,7 @@ internal class AndroidProviderRowCodec(
             decodeRow(accountName, canonicalContactId, validated, binding)
         }
         validateIdentities(decoded)
-        return AndroidContactSnapshot(canonicalContactId, decoded)
+        return AndroidContactSnapshot(canonicalContactId, decoded, isFavorite)
     }
 
     private fun preflight(row: AndroidOwnedDataRow, fallbackOrder: Int): PreflightRow {

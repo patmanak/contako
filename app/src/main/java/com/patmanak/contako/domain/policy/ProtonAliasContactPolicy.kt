@@ -7,6 +7,7 @@ import java.util.Locale
 /** Conservative display heuristic, never an ownership proof or a synchronization rule. */
 object ProtonAliasContactPolicy {
     fun isAliasOnly(contact: CanonicalContact): Boolean {
+        if (contact.isFavorite) return false
         val emails = contact.values.filter { it.kind == ContactValueKind.EMAIL && it.value.isNotBlank() }
         if (emails.isEmpty() || emails.any { !isKnownAliasAddress(it.value) }) return false
         return contact.values.none { value ->

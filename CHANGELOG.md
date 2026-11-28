@@ -2,6 +2,20 @@
 
 Features and improvements by version.
 
+## Unreleased
+
+- Mark a contact as a favorite in the editor or in Android Contacts. Find starred
+  contacts in the directory filter and keep favorites across Contako devices.
+- Recover interrupted contact and group changes without duplicating a contact,
+  reviving a deleted group or losing a concurrent membership change.
+- Keep other contacts syncing when an Android contact exceeds the provider read
+  limit. Preserve independent edits to primary fields and phonetic names.
+- Distinguish a restricted Proton account, a verification request and a rejected
+  password. Keep pending edits across reauthentication and retry protected storage
+  initialization when Android becomes available.
+- Update the source-built Proton cryptography bundle to GopenPGP 2.11.1-proton
+  and go-crypto 1.5.2-proton with Go 1.27.4.
+
 ## 1.0.2
 
 - Make native cryptography builds independent of the Android NDK installation

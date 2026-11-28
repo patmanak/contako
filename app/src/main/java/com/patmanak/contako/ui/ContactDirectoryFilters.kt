@@ -109,6 +109,9 @@ internal fun DirectoryFilterSheet(
                 modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp))
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp).testTag("directory_filter_options")) {
+                DirectoryFilterOption(stringResource(R.string.directory_favorites), draft.favoritesOnly) {
+                    onDraftChange(draft.copy(favoritesOnly = it))
+                }
                 DirectoryFilterOption(stringResource(R.string.directory_without_phone), draft.withoutPhone) {
                     onDraftChange(draft.copy(withoutPhone = it))
                 }
@@ -176,6 +179,11 @@ internal fun DirectoryFilterSummary(
     if (!filter.isActive) return
     LazyRow(Modifier.fillMaxWidth().testTag("directory_active_filters"),
         contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (filter.favoritesOnly) item(key = "favorites") {
+            RemovableDirectoryFilter(stringResource(R.string.directory_favorites)) {
+                onFilterChange(filter.copy(favoritesOnly = false))
+            }
+        }
         if (filter.withoutPhone) item(key = "phone") {
             RemovableDirectoryFilter(stringResource(R.string.directory_without_phone)) {
                 onFilterChange(filter.copy(withoutPhone = false))
