@@ -143,15 +143,30 @@ class ProjectInvariantTest {
         }
         assertFalse(manifest.contains("android.permission.GET_ACCOUNTS"))
         assertFalse(manifest.contains("android.permission.AUTHENTICATE_ACCOUNTS"))
+        // WorkManager and its permissions stay out. Birthday reminders are the one exception:
+        // they re-arm their alarm after a boot, so the boot broadcast is used, not removed.
         listOf(
             "android.permission.WAKE_LOCK",
-            "android.permission.RECEIVE_BOOT_COMPLETED",
             "android.permission.FOREGROUND_SERVICE",
         ).forEach { permission ->
             assertTrue(manifest.contains("android:name=\"$permission\" tools:node=\"remove\""))
         }
+        listOf("android.permission.SCHEDULE_EXACT_ALARM", "android.permission.RECEIVE_BOOT_COMPLETED").forEach { permission ->
+            assertFalse("Birthday reminders need $permission", manifest.contains("$permission\" tools:node=\"remove\""))
+            assertTrue(manifest.contains("android:name=\"$permission\" />"))
+        }
         assertTrue(manifest.contains("android:name=\"androidx.work.WorkManagerInitializer\""))
         assertEquals(12, Regex("androidx\\.work\\.[^\"]+").findAll(manifest).count())
+        // Birthday reminders (D-156) must re-arm after each event that can move or disable their alarm.
+        listOf(
+            "android.intent.action.BOOT_COMPLETED",
+            "android.intent.action.MY_PACKAGE_REPLACED",
+            "android.intent.action.TIME_SET",
+            "android.intent.action.TIMEZONE_CHANGED",
+            "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED",
+        ).forEach { action ->
+            assertTrue("Reminder receiver must listen to $action", manifest.contains("<action android:name=\"$action\" />"))
+        }
 
         listOf("android-mail@", "android-mail-contako", "ProtonMailAndroid/", "mail.proton.me/api", "2026.8.1")
             .forEach { forbidden ->
@@ -276,12 +291,13 @@ class ProjectInvariantTest {
                 "android.permission.WRITE_CONTACTS",
                 "android.permission.READ_SYNC_SETTINGS",
                 "android.permission.WRITE_SYNC_SETTINGS",
+                "android.permission.SCHEDULE_EXACT_ALARM",
+                "android.permission.RECEIVE_BOOT_COMPLETED",
             ).forEach { required ->
                 assertTrue("Merged $variant manifest is missing $required", merged.contains(required))
             }
             listOf(
                 "android.permission.WAKE_LOCK",
-                "android.permission.RECEIVE_BOOT_COMPLETED",
                 "android.permission.FOREGROUND_SERVICE",
                 "androidx.work.WorkManagerInitializer",
                 "androidx.work.impl.background.",
@@ -296,6 +312,8 @@ class ProjectInvariantTest {
             assertTrue(merged.contains("android.permission.BIND_ACCOUNT_AUTHENTICATOR"))
             assertTrue(merged.contains("com.patmanak.contako.android.sync.ContakoContactsSyncAdapterService"))
             assertTrue(merged.contains("android.permission.BIND_SYNC_ADAPTER"))
+            // The reminder receiver takes system broadcasts only; it must never be reachable from outside.
+            assertTrue(Regex("<receiver[^>]*BirthdayReminderReceiver[^>]*android:exported=\"false\"").containsMatchIn(merged))
             assertFalse(merged.contains("android.permission.GET_ACCOUNTS"))
             assertFalse(merged.contains("android.permission.AUTHENTICATE_ACCOUNTS"))
         }

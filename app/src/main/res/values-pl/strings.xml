@@ -577,4 +577,20 @@
     <string name="birthday_reminder_exact_off">Bez dokładnej godziny przypomnienia mogą przyjść z opóźnieniem.</string>
     <string name="birthday_reminder_allow_exact">Zezwól na dokładną godzinę</string>
     <string name="birthday_reminder_failed">Nie można było wyświetlić przypomnienia.</string>
+    <string name="birthday_notification_channel">Przypomnienia o urodzinach</string>
+    <string name="birthday_notification_today">Urodziny dzisiaj</string>
+    <string name="birthday_notification_tomorrow">Urodziny jutro</string>
+    <plurals name="birthday_notification_in_days">
+        <item quantity="one">Urodziny za %1$d dzień</item>
+        <item quantity="few">Urodziny za %1$d dni</item>
+        <item quantity="many">Urodziny za %1$d dni</item>
+        <item quantity="other">Urodziny za %1$d dni</item>
+    </plurals>
+    <plurals name="birthday_notification_more">
+        <item quantity="one">+ %1$d inna osoba</item>
+        <item quantity="few">+ %1$d inne osoby</item>
+        <item quantity="many">+ %1$d innych osób</item>
+        <item quantity="other">+ %1$d innych osób</item>
+    </plurals>
+    <string name="birthday_notification_locked">Otwórz Contako, aby zobaczyć, kto ma urodziny.</string>
 </resources>

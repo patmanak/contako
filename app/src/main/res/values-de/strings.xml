@@ -557,4 +557,16 @@
     <string name="birthday_reminder_exact_off">Ohne die genaue Uhrzeit können Erinnerungen später eintreffen.</string>
     <string name="birthday_reminder_allow_exact">Genaue Uhrzeit erlauben</string>
     <string name="birthday_reminder_failed">Eine Erinnerung konnte nicht angezeigt werden.</string>
+    <string name="birthday_notification_channel">Geburtstagserinnerungen</string>
+    <string name="birthday_notification_today">Geburtstage heute</string>
+    <string name="birthday_notification_tomorrow">Geburtstage morgen</string>
+    <plurals name="birthday_notification_in_days">
+        <item quantity="one">Geburtstag in %1$d Tag</item>
+        <item quantity="other">Geburtstage in %1$d Tagen</item>
+    </plurals>
+    <plurals name="birthday_notification_more">
+        <item quantity="one">+ %1$d weitere Person</item>
+        <item quantity="other">+ %1$d weitere</item>
+    </plurals>
+    <string name="birthday_notification_locked">Öffnen Sie Contako, um zu sehen, wer Geburtstag hat.</string>
 </resources>

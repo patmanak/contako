@@ -567,4 +567,18 @@
     <string name="birthday_reminder_exact_off">Sem a hora exata, os lembretes podem chegar atrasados.</string>
     <string name="birthday_reminder_allow_exact">Permitir hora exata</string>
     <string name="birthday_reminder_failed">Não foi possível mostrar um lembrete.</string>
+    <string name="birthday_notification_channel">Lembretes de aniversário</string>
+    <string name="birthday_notification_today">Aniversários hoje</string>
+    <string name="birthday_notification_tomorrow">Aniversários amanhã</string>
+    <plurals name="birthday_notification_in_days">
+        <item quantity="one">Aniversário dentro de %1$d dia</item>
+        <item quantity="many">Aniversários dentro de %1$d dias</item>
+        <item quantity="other">Aniversários dentro de %1$d dias</item>
+    </plurals>
+    <plurals name="birthday_notification_more">
+        <item quantity="one">+ %1$d outra pessoa</item>
+        <item quantity="many">+ %1$d outras pessoas</item>
+        <item quantity="other">+ %1$d outras pessoas</item>
+    </plurals>
+    <string name="birthday_notification_locked">Abra o Contako para ver quem faz anos.</string>
 </resources>

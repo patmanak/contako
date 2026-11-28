@@ -557,4 +557,16 @@
     <string name="birthday_reminder_exact_off">Without exact timing, reminders may arrive late.</string>
     <string name="birthday_reminder_allow_exact">Allow exact timing</string>
     <string name="birthday_reminder_failed">A reminder could not be shown.</string>
+    <string name="birthday_notification_channel">Birthday reminders</string>
+    <string name="birthday_notification_today">Birthdays today</string>
+    <string name="birthday_notification_tomorrow">Birthdays tomorrow</string>
+    <plurals name="birthday_notification_in_days">
+        <item quantity="one">Birthday in %1$d day</item>
+        <item quantity="other">Birthdays in %1$d days</item>
+    </plurals>
+    <plurals name="birthday_notification_more">
+        <item quantity="one">+ %1$d other</item>
+        <item quantity="other">+ %1$d others</item>
+    </plurals>
+    <string name="birthday_notification_locked">Open Contako to see whose birthday it is.</string>
 </resources>

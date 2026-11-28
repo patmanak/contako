@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
     private var contactsPermissionRequested = false
     private val contactsPermissionGranted = MutableStateFlow(false)
     private val openSyncRequested = MutableStateFlow(false)
+    private val openBirthdaysRequested = MutableStateFlow(false)
     private val contactsPermissionAction = MutableStateFlow(ContactsPermissionAction.REQUEST)
     private lateinit var authenticatedSyncLifecycle: AuthenticatedSyncLifecycle
 
@@ -64,6 +65,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         openSyncRequested.value = savedInstanceState?.getBoolean("open-sync-requested")
             ?: (intent?.action == com.patmanak.contako.android.sync.AndroidSyncActionNotifier.OPEN_SYNC_ACTION)
+        openBirthdaysRequested.value = savedInstanceState?.getBoolean("open-birthdays-requested")
+            ?: (intent?.action == com.patmanak.contako.android.reminders.BirthdayReminderNotifier.OPEN_BIRTHDAYS_ACTION)
         contactsPermissionRequested = savedInstanceState?.getBoolean(CONTACTS_PERMISSION_REQUESTED_KEY) == true
         refreshContactsPermissionState()
         val contakoApplication = application as ContakoApplication
@@ -171,6 +174,13 @@ class MainActivity : ComponentActivity() {
                         openSyncRequested.value = false
                     }
                 }
+                val openBirthdays by openBirthdaysRequested.collectAsState()
+                LaunchedEffect(openBirthdays, authenticationState.destination) {
+                    if (openBirthdays && authenticationState.destination == AuthenticationDestination.READY) {
+                        contactsViewModel.openSecondary(com.patmanak.contako.ui.SecondaryDestination.BIRTHDAYS)
+                        openBirthdaysRequested.value = false
+                    }
+                }
                 val humanVerificationState by application.humanVerification.uiState.collectAsState()
                 var signedInAddress by remember { mutableStateOf<String?>(null) }
                 // The Android account only exists once a Proton account is connected, so it is
@@ -258,6 +268,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         (application as ContakoApplication).refreshSyncNotification()
         (application as ContakoApplication).syncSchedulingPolicy.onForegroundChanged(true)
+        (application as ContakoApplication).refreshBirthdayReminders()
         refreshContactsPermissionState()
         authenticatedSyncLifecycle.onActivityStarted()
     }
@@ -269,6 +280,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("open-sync-requested", openSyncRequested.value)
+        outState.putBoolean("open-birthdays-requested", openBirthdaysRequested.value)
         outState.putBoolean(CONTACTS_PERMISSION_REQUESTED_KEY, contactsPermissionRequested)
         super.onSaveInstanceState(outState)
     }
@@ -277,6 +289,9 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         if (intent.action == com.patmanak.contako.android.sync.AndroidSyncActionNotifier.OPEN_SYNC_ACTION) {
             openSyncRequested.value = true
+        }
+        if (intent.action == com.patmanak.contako.android.reminders.BirthdayReminderNotifier.OPEN_BIRTHDAYS_ACTION) {
+            openBirthdaysRequested.value = true
         }
     }
 

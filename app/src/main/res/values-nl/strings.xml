@@ -557,4 +557,16 @@
     <string name="birthday_reminder_exact_off">Zonder exacte tijd kunnen herinneringen later aankomen.</string>
     <string name="birthday_reminder_allow_exact">Exacte tijd toestaan</string>
     <string name="birthday_reminder_failed">Een herinnering kon niet worden getoond.</string>
+    <string name="birthday_notification_channel">Verjaardagsherinneringen</string>
+    <string name="birthday_notification_today">Verjaardagen vandaag</string>
+    <string name="birthday_notification_tomorrow">Verjaardagen morgen</string>
+    <plurals name="birthday_notification_in_days">
+        <item quantity="one">Verjaardag over %1$d dag</item>
+        <item quantity="other">Verjaardagen over %1$d dagen</item>
+    </plurals>
+    <plurals name="birthday_notification_more">
+        <item quantity="one">+ %1$d ander persoon</item>
+        <item quantity="other">+ %1$d andere personen</item>
+    </plurals>
+    <string name="birthday_notification_locked">Open Contako om te zien wie er jarig is.</string>
 </resources>
