@@ -365,7 +365,9 @@ assignment. Disable only the affected operations with an explanation; unknown
 or transient failure MUST NOT imply a plan restriction. Unsupported groups MUST NOT stop contacts. A repaired
 session or permission grant should make recoverable work eligible again.
 
-Notification publication is generic and contains no contact/account payload.
+Synchronization notification publication is generic and contains no
+contact/account payload; opt-in birthday reminders under D-156 are a separate
+feature with their own channel and rules.
 The Sync screen offers Android notification permission/settings. Denial MUST NOT
 block synchronization or consume a notification claim. Record delivery only after
 successful publication, use a stable notification ID, and cancel obsolete alerts

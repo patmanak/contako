@@ -1,5 +1,40 @@
 # User guide and FAQ
 
+## See upcoming birthdays
+
+Open the account menu and choose **Birthdays**. The page lists contacts by
+their next birthday: today, tomorrow or in a number of days, with the weekday
+and date. The age appears only when the birthday includes a year. Touch an
+entry to open the contact.
+
+Only birthdays stored as a full date or as a day and month appear. A
+birthday saved as free text, for example "Early spring", is not listed until
+it is replaced by a date. February 29 is shown on February 28 in other years.
+The list does not change with search or filters, and opening it never starts
+a synchronization.
+
+## Remember birthdays
+
+Open the account menu, choose **Settings** and then **Birthday reminders**.
+Choose **Add reminder**, enter how many days before the birthday it should
+come (0 for the day itself) and pick a time on the 24-hour clock, then save.
+Add as many reminders as you like and remove one with its bin icon. No
+reminder exists until you add one.
+
+The page shows whether notifications and exact timing are allowed and offers
+the matching Android setting. Without notifications nothing can be shown;
+without exact timing Android may delay a reminder. If a reminder could not
+be shown, the page says so.
+
+A reminder appears as a notification while the app is closed: one per
+birthday date, naming the contacts. On a locked device it only says that a
+birthday is due. Touch it to open the birthdays page. If the device was off,
+a missed reminder is shown when the alarm or the app next runs, as long as
+the birthday has not passed and no more than seven days have gone by.
+
+Reminders need a signed-in account. Signing out switches them off; your
+rules stay for the next sign-in.
+
 ## Filter the contact directory
 
 Use **Filter** in Contacts, choose criteria and press **Apply**. Closing
@@ -221,8 +256,10 @@ and safe cancellation; a retained interrupted checkpoint can be resumed.
 Android controls background execution. Automatic-sync switches, connectivity and
 battery restrictions can delay work. Contako does not promise an exact background
 deadline. Use **Configure synchronization alerts** in Sync to allow notifications
-or open Android notification settings. Notifications contain no contact or account
-details; denied permission does not prevent synchronization.
+or open Android notification settings. Synchronization notifications contain
+no contact or account details. Birthday reminders that you added yourself name
+contacts while the device is unlocked and stay generic on a locked device.
+Denied permission does not prevent synchronization.
 
 When local and Proton changes conflict, Sync offers **Compare versions**. Both
 versions are kept. Differences appear first; **Show matching fields** also reveals
