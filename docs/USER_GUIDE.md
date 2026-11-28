@@ -16,30 +16,6 @@ not make data local-only.
 **Favorites** shows contacts you have starred in Contako or on the Contako copy
 in Android Contacts. You can change the star in the contact editor.
 
-Long-press the Contako icon on the home screen to open a favorite. Android
-limits how many shortcuts the launcher shows. Removing the star or deleting
-the contact retires its shortcut.
-
-### vCard files and sharing
-
-In **Contacts**, open **Contact tools → vCard files**. **Import .vcf** opens
-the Android file picker. Review the list, select the entries you want and
-confirm. Possible duplicates start unchecked. **Export .vcf** initially
-selects the whole address book. Adjust the selection and choose where to save.
-
-To share one card, open it and choose **More actions → Share contact**. Select
-the fields to include and choose **Share .vcf** or **QR code**. The QR code is
-generated on your device. If the selection is too large, use a file or select
-fewer fields. The recipient can read the fields you share.
-
-### Duplicate contacts
-
-Open **Contact tools → Possible duplicates**. Choose the contact to keep, then
-the second contact. Review the resulting fields and groups before confirming.
-Both contacts must have finished their pending edits. You can confirm offline.
-If Contako cannot verify the result on Proton, both records are retained for
-review. **Keep both contacts** cancels the pending removal.
-
 **Hide alias-only contacts** hides cards containing only emails on known Proton
 Pass/SimpleLogin domains, even when they have names or group memberships.
 A star, phone, note, photo or other useful field keeps the card visible. Known technical
@@ -70,6 +46,32 @@ session or owner starts without them. A detail stays open if an edit makes it
 stop matching; returning shows the current results. Sync keeps its complete
 issues and work. A local read error offers a local retry and does not look like
 an empty address book. Filtering never starts synchronization.
+
+## Open a favorite from the home screen
+
+Long-press the Contako icon on the home screen to open a favorite. Android
+limits how many shortcuts the launcher shows. Removing the star or deleting
+the contact retires its shortcut.
+
+## vCard files and sharing
+
+In **Contacts**, open **Contact tools → vCard files**. **Import .vcf** opens
+the Android file picker. Review the list, select the entries you want and
+confirm. Possible duplicates start unchecked. **Export .vcf** initially
+selects the whole address book. Adjust the selection and choose where to save.
+
+To share one card, open it and choose **More actions → Share contact**. Select
+the fields to include and choose **Share .vcf** or **QR code**. The QR code is
+generated on your device. If the selection is too large, use a file or select
+fewer fields.
+
+## Duplicate contacts
+
+Open **Contact tools → Possible duplicates**. Choose the contact to keep, then
+the second contact. Review the resulting fields and groups before confirming.
+Both contacts must have finished their pending edits. You can confirm offline.
+If Contako cannot verify the result on Proton, both records are retained for
+review. **Keep both contacts** cancels the pending removal before deletion starts.
 
 ## Recover edits after a Proton deletion
 
