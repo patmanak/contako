@@ -2,6 +2,7 @@ package com.patmanak.contako.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,6 +38,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private enum class FileAction { CHOOSE, IMPORT, EXPORT }
+private class FileMessage(@StringRes val resourceId: Int, vararg val arguments: Any)
 
 @Composable
 internal fun ContactFilesScreen(viewModel: ContactsViewModel) {
@@ -47,7 +49,7 @@ internal fun ContactFilesScreen(viewModel: ContactsViewModel) {
     var drafts by remember(viewModel) { mutableStateOf(emptyList<ContactImportItem>()) }
     var selected by remember(viewModel) { mutableStateOf(emptySet<String>()) }
     var busy by remember(viewModel) { mutableStateOf(false) }
-    var message by remember(viewModel) { mutableStateOf<String?>(null) }
+    var message by remember(viewModel) { mutableStateOf<FileMessage?>(null) }
     val tools = viewModel.contactTools
 
     fun reset() {
@@ -62,7 +64,7 @@ internal fun ContactFilesScreen(viewModel: ContactsViewModel) {
         scope.launch {
             try { block() }
             catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { message = context.getString(R.string.contact_files_failed) }
+            catch (_: Exception) { message = FileMessage(R.string.contact_files_failed) }
             finally { busy = false }
         }
     }
@@ -75,17 +77,17 @@ internal fun ContactFilesScreen(viewModel: ContactsViewModel) {
     }
     val createFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/vcard")) { uri ->
         val ids = viewModel.takeExportSelection()
-        if (uri != null && ids == null) message = context.getString(R.string.contact_files_failed)
+        if (uri != null && ids == null) message = FileMessage(R.string.contact_files_failed)
         if (uri != null && ids != null) runFileAction {
             tools.export(ids, context.cacheDir) { context.contentResolver.openOutputStream(uri, "wt") }
             reset()
-            message = context.getString(R.string.contact_files_exported, ids.size)
+            message = FileMessage(R.string.contact_files_exported, ids.size)
         }
     }
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        message?.let { Text(it) }
+        message?.let { Text(stringResource(it.resourceId, *it.arguments)) }
         when (action) {
             FileAction.CHOOSE -> {
                 Button(enabled = !busy, onClick = {
@@ -108,7 +110,7 @@ internal fun ContactFilesScreen(viewModel: ContactsViewModel) {
                         if (importing) runFileAction {
                             val result = tools.import(drafts.filter { it.contact.id in selected })
                             reset()
-                            message = context.getString(R.string.contact_files_imported, result.imported, result.skipped)
+                            message = FileMessage(R.string.contact_files_imported, result.imported, result.skipped)
                         } else {
                             viewModel.requestExport(rows.filter { it.id in selected }.map { it.id })
                             createFile.launch("contacts.vcf")
