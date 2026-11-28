@@ -273,13 +273,84 @@ class RoomBackedMutationGatewaysDeviceTest {
         assertEquals(2, database.outboxDao().getAll(ACCOUNT.value).size)
         reads.clear()
         presence = GatewayOutcome.Success(com.patmanak.contako.data.gateway.RemoteContactPresence.CONFIRMED_ABSENT)
-        assertEquals(1, store.reconcileBlockedDeletes(ACCOUNT.value, 1_000) { true })
+        assertEquals(1, store.reconcileBlockedDeletes(ACCOUNT.value, 1_000 + BLOCKED_DELETE_PROBE_INTERVAL_MILLIS) { true })
         assertEquals(listOf("remote-blocked-delete", "remote-present-delete"), reads.sorted())
         assertTrue(store.eligible(ACCOUNT.value, 1_000, 20).isEmpty())
         assertEquals("present-delete", database.outboxDao().getAll(ACCOUNT.value).single().aggregateId)
         val tombstone = requireNotNull(database.contactDao().get(ACCOUNT.value, "blocked-delete")).contact
         assertTrue(tombstone.isDeleted)
         assertNull(tombstone.pendingMutationRevision)
+    }
+
+    @Test fun slowUploadDeadlineSurvivesReopeningBeforeAndAtTheDueInstant() = runBlocking {
+        saveContact(CanonicalContact(ACCOUNT.value, "slow", displayName = "Slow fixture"))
+        var now = 1_000L
+        val runner = DurableMutationOrchestrator(RoomMutationExecutionStore(database),
+            MutationPreparationGateway { GatewayOutcome.Success(MutationPreparation.UploadAllowed) },
+            MutationUploadGateway { now += 20_000; GatewayOutcome.Failure(GatewayFailureCategory.TIMEOUT) })
+        assertEquals(1, runner.drain(ACCOUNT.value, { now }).retryWaiting)
+        database.close()
+        database = ContakoDatabase.create(context, DATABASE_NAME)
+        val store = RoomMutationExecutionStore(database)
+        val saved = requireNotNull(database.outboxDao().get(ACCOUNT.value, "CONTACT", "slow"))
+        assertEquals(26_000L, saved.nextAttemptAtEpochMillis)
+        assertEquals(1, saved.attemptCount)
+        assertTrue(saved.requiresReconciliation)
+        assertTrue(store.eligible(ACCOUNT.value, 25_999, 10).isEmpty())
+        assertEquals("slow", store.eligible(ACCOUNT.value, 26_000, 10).single().aggregateId)
+    }
+
+    @Test fun ordinaryWritesPrecedeBoundedDeleteProbesWhichRotateAcrossRestartAndServiceFailures() = runBlocking {
+        val all = List(BLOCKED_DELETE_PROBE_LIMIT + 3) { "blocked-${it.toString().padStart(2, '0')}" }
+        for (id in all) {
+            saveContact(CanonicalContact(ACCOUNT.value, id, displayName = "Blocked fixture"))
+            cleanContact(id, id)
+            repository.deleteContact(ACCOUNT.value, id)
+            val intent = requireNotNull(database.outboxDao().get(ACCOUNT.value, "CONTACT", id))
+            database.outboxDao().upsert(intent.copy(state = "ACTION_REQUIRED", blockedReason = "VALIDATION_REJECTED",
+                errorCategory = "VALIDATION_REJECTED", attemptCount = 3, nextAttemptAtEpochMillis = 100_000))
+        }
+        saveContact(CanonicalContact(ACCOUNT.value, "independent", displayName = "Independent fixture"))
+        val calls = mutableListOf<String>()
+        var error: GatewayFailureCategory? = null
+        var absent: String? = null
+        fun runner() = DurableMutationOrchestrator(RoomMutationExecutionStore(database,
+            com.patmanak.contako.data.gateway.ProtonContactExistenceGateway { account, id ->
+                assertEquals(ACCOUNT, account)
+                calls += id.value
+                error?.let { GatewayOutcome.Failure(it) } ?: GatewayOutcome.Success(
+                    if (id.value == absent) com.patmanak.contako.data.gateway.RemoteContactPresence.CONFIRMED_ABSENT
+                    else com.patmanak.contako.data.gateway.RemoteContactPresence.PRESENT)
+            }),
+            MutationPreparationGateway { GatewayOutcome.Success(MutationPreparation.UploadAllowed) },
+            MutationUploadGateway { calls += "write"; GatewayOutcome.Success(RemoteMutationAcknowledgement("published", "v1")) })
+        var now = 1_000L
+        assertEquals(1, runner().drain(ACCOUNT.value, { now }, probeBlockedDeletes = true).uploaded)
+        assertEquals(listOf("write") + all.take(BLOCKED_DELETE_PROBE_LIMIT), calls)
+        database.close()
+        database = ContakoDatabase.create(context, DATABASE_NAME)
+        for ((offset, reason) in listOf(GatewayFailureCategory.TIMEOUT, GatewayFailureCategory.REMOTE_SERVICE_FAILURE).withIndex()) {
+            calls.clear()
+            error = reason
+            runner().drain(ACCOUNT.value, { now }, probeBlockedDeletes = true)
+            assertEquals(listOf(all[BLOCKED_DELETE_PROBE_LIMIT + offset]), calls)
+        }
+        calls.clear()
+        error = null
+        absent = all.last()
+        assertEquals(1, runner().drain(ACCOUNT.value, { now }, probeBlockedDeletes = true).reconciledWithoutUpload)
+        assertEquals(listOf(all.last()), calls)
+        assertNull(database.outboxDao().get(ACCOUNT.value, "CONTACT", all.last()))
+        calls.clear()
+        runner().drain(ACCOUNT.value, { now }, probeBlockedDeletes = true)
+        assertTrue(calls.isEmpty())
+        now += BLOCKED_DELETE_PROBE_INTERVAL_MILLIS
+        runner().drain(ACCOUNT.value, { now }, probeBlockedDeletes = true)
+        assertEquals(all.take(BLOCKED_DELETE_PROBE_LIMIT), calls)
+        val preserved = requireNotNull(database.outboxDao().get(ACCOUNT.value, "CONTACT", all.first()))
+        assertEquals("ACTION_REQUIRED", preserved.state)
+        assertEquals(3, preserved.attemptCount)
+        assertEquals(100_000L, preserved.nextAttemptAtEpochMillis)
     }
     @Test fun groupCreationReceiptSurvivesConcurrentEditAndDelete() = runBlocking {
         for (delete in listOf(false, true)) {
@@ -1455,7 +1526,7 @@ class RoomBackedMutationGatewaysDeviceTest {
     }
 }
 
-private class FakeRemoteMutations :
+internal class FakeRemoteMutations :
     com.patmanak.contako.data.gateway.ProtonVerifiedContactCardGateway,
     ProtonContactMutationGateway,
     ProtonContactGroupGateway,

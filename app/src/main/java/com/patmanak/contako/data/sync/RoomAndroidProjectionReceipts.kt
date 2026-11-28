@@ -11,6 +11,7 @@ import com.patmanak.contako.data.gateway.AccountScope
 import com.patmanak.contako.data.local.AndroidProjectionLedgerEntity
 import com.patmanak.contako.data.local.ContakoDatabase
 import com.patmanak.contako.data.local.toDomain
+import com.patmanak.contako.domain.model.GroupMembership
 
 internal const val MAX_ANDROID_RECEIPT_PAGE_SIZE = 100
 
@@ -40,7 +41,12 @@ internal suspend fun currentAndroidProjectionReceiptIds(
         .getMembershipsForProjectionPage(account.value, ids).associateBy { it.canonicalContactId }
     val baselines = database.androidGroupProjectionDao()
         .getMembershipBaselinesForProjectionPage(account.value, ids).associateBy { it.canonicalContactId }
-    val groups = database.contactGroupDao().getAll(account.value).map { it.toDomain() }
+    val groupDao = database.contactGroupDao()
+    val groupCount = groupDao.countForProjection(account.value)
+    val activeGroupsByEmail = if (groupCount in 1..AndroidGroupProjectionPolicy.MAX_GROUPS) {
+        groupDao.getActiveMembershipsForContacts(account.value, ids).groupBy(
+            { GroupMembership(it.contactId, it.emailValueId) }, { it.groupId })
+    } else emptyMap()
     val policy = AndroidGroupProjectionPolicy()
     page.mapNotNull { ledger ->
         val canonical = contacts[ledger.canonicalContactId]?.toDomain() ?: return@mapNotNull null
@@ -51,7 +57,8 @@ internal suspend fun currentAndroidProjectionReceiptIds(
             ledger.pendingProjectionFingerprint != null || ledger.rawContactLocator == null ||
             ledger.tombstoneState != "NONE"
         ) return@mapNotNull null
-        if (canonical.isDeleted || canonical.remoteContactId != ledger.sourceIdentity ||
+        if (groupCount > AndroidGroupProjectionPolicy.MAX_GROUPS ||
+            canonical.isDeleted || canonical.remoteContactId != ledger.sourceIdentity ||
             favorites[canonical.id] != canonical.isFavorite) return@mapNotNull null
         try {
             if (canonicalMapper.fingerprint(canonicalMapper.project(canonical)).sha256Hex !=
@@ -65,7 +72,9 @@ internal suspend fun currentAndroidProjectionReceiptIds(
                     .sha256Hex != baseline.fingerprint) return@mapNotNull null
             val observed = AndroidGroupMembershipSnapshotBinaryCodec.decode(baseline.encodedSnapshot)
             observed.requireCurrentCanonicalContext(canonical)
-            val desired = policy.projectMemberships(canonical, groups)
+            val desired = policy.projectMemberships(canonical) { emailId ->
+                activeGroupsByEmail[GroupMembership(canonical.id, emailId)].orEmpty().toSortedSet()
+            }
             if (observed.semanticFingerprint().sha256Hex != membership.androidBaselineFingerprint ||
                 observed.canonicalGroupIds.toSet() != desired.canonicalGroupIds ||
                 observed.membershipAvailability != desired.availability) return@mapNotNull null

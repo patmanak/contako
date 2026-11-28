@@ -177,16 +177,22 @@ class DurableMutationOrchestrator(
         return store.recoverInterrupted(accountId, nowEpochMillis)
     }
 
-    /** Once per ordinary or full repair pass, outside the repeated outbox drains. */
-    suspend fun reconcileBlockedDeletes(accountId: String, now: Long, isCancelled: () -> Boolean): Int =
-        store.reconcileBlockedDeletes(accountId, now) { !isCancelled() && remoteBackoffRemainingMillis() <= 0 }
-
-    suspend fun drain(
+    /** Fixed-time fixture entry point. Production supplies its live wall clock. */
+    @androidx.annotation.VisibleForTesting
+    internal suspend fun drain(
         accountId: String,
         nowEpochMillis: Long,
         isCancellationRequested: () -> Boolean = { false },
+    ): MutationDrainResult = drain(accountId, { nowEpochMillis }, isCancellationRequested = isCancellationRequested)
+
+    suspend fun drain(
+        accountId: String,
+        clock: () -> Long,
+        probeBlockedDeletes: Boolean = false,
+        isCancellationRequested: () -> Boolean = { false },
     ): MutationDrainResult {
         require(accountId.isNotBlank())
+        val nowEpochMillis = clock()
         recoverInterrupted(accountId, nowEpochMillis)
         val eligible = store.eligible(accountId, nowEpochMillis, batchLimit)
         var examined = 0
@@ -214,7 +220,7 @@ class DurableMutationOrchestrator(
                 failureCategories += GatewayFailureCategory.RATE_LIMITED
                 return result()
             }
-            if (!store.claim(command, nowEpochMillis)) continue
+            if (!store.claim(command, clock())) continue
             examined++
             if (isCancellationRequested()) {
                 store.recordFailure(command, GatewayFailureCategory.CANCELLED, RetryDecision.Cancelled)
@@ -230,7 +236,7 @@ class DurableMutationOrchestrator(
                         preparation.category,
                         command.operation,
                         command.attemptCount,
-                        nowEpochMillis,
+                        clock(),
                         preparation.retryAfterMillis,
                         dispatched = false,
                     )
@@ -263,7 +269,7 @@ class DurableMutationOrchestrator(
                             is GatewayOutcome.Success -> {
                                 if (upload.value.fullyConverged) {
                                     if (store.acknowledgeAndFinish(command, upload.value)) uploaded++
-                                } else if (store.continueAfterPartialProgress(command, upload.value, nowEpochMillis)) {
+                                } else if (store.continueAfterPartialProgress(command, upload.value, clock())) {
                                     progressPending++
                                 }
                             }
@@ -281,7 +287,7 @@ class DurableMutationOrchestrator(
                                     upload.category,
                                     command.operation,
                                     command.attemptCount,
-                                    nowEpochMillis,
+                                    clock(),
                                     upload.retryAfterMillis,
                                 )
                                 store.recordFailure(command, upload.category, retry)
@@ -307,7 +313,7 @@ class DurableMutationOrchestrator(
                         if (decision.acknowledgement.fullyConverged) {
                             if (store.acknowledgeAndFinish(command, decision.acknowledgement)) reconciled++
                         } else if (
-                            store.continueAfterPartialProgress(command, decision.acknowledgement, nowEpochMillis)
+                            store.continueAfterPartialProgress(command, decision.acknowledgement, clock())
                         ) {
                             progressPending++
                         }
@@ -344,7 +350,15 @@ class DurableMutationOrchestrator(
                 }
             }
         }
-        return result()
+        if (probeBlockedDeletes && !isCancellationRequested()) {
+            // Eligible writes go first. Presence reads never grant a rejected write another attempt.
+            val settled = store.reconcileBlockedDeletes(accountId, clock()) {
+                !isCancellationRequested() && remoteBackoffRemainingMillis() <= 0
+            }
+            reconciled += settled
+            if (settled > 0) actionRequired = 0 // Remaining durable rows are counted in result().
+        }
+        return result(cancelled = isCancellationRequested())
     }
 
     private fun observeActionRequired(

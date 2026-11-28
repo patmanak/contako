@@ -192,6 +192,16 @@ internal interface ContactGroupDao {
     @Query("SELECT * FROM contact_groups WHERE account_id = :accountId ORDER BY id")
     suspend fun getAll(accountId: String): List<ContactGroupWithMemberships>
 
+    @Query("SELECT COUNT(*) FROM contact_groups WHERE account_id = :accountId")
+    suspend fun countForProjection(accountId: String): Int
+
+    @Query("""
+        SELECT m.* FROM group_memberships m
+        JOIN contact_groups g ON g.account_id = m.account_id AND g.id = m.group_id
+        WHERE m.account_id = :accountId AND m.contact_id IN (:contactIds) AND g.is_deleted = 0
+    """)
+    suspend fun getActiveMembershipsForContacts(accountId: String, contactIds: List<String>): List<GroupMembershipEntity>
+
     @Query("SELECT DISTINCT remote_label_id FROM contact_groups " +
         "WHERE account_id = :accountId AND is_deleted = 0 AND remote_label_id IS NOT NULL")
     suspend fun knownActiveRemoteIds(accountId: String): List<String>
@@ -292,6 +302,16 @@ internal interface OutboxDao {
 
     @Query("SELECT * FROM outbox_mutations WHERE account_id = :accountId ORDER BY created_at_epoch_millis")
     suspend fun getAll(accountId: String): List<OutboxMutationEntity>
+
+    @Query("""
+        SELECT * FROM outbox_mutations
+        WHERE account_id = :accountId AND aggregate_type = 'CONTACT' AND operation = 'DELETE'
+            AND state = 'ACTION_REQUIRED' AND remote_identity IS NOT NULL
+            AND (last_delete_probe_at_epoch_millis IS NULL
+                OR last_delete_probe_at_epoch_millis <= :cutoff OR last_delete_probe_at_epoch_millis > :now)
+        ORDER BY last_delete_probe_at_epoch_millis, aggregate_id LIMIT :limit
+    """)
+    suspend fun dueBlockedDeleteProbes(accountId: String, cutoff: Long, now: Long, limit: Int): List<OutboxMutationEntity>
 
     @Query("""
         SELECT EXISTS(

@@ -9,6 +9,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DurableMutationOrchestratorTest {
+    @Test fun retryDelayStartsWhenASlowPreparationOrUploadReturns() = runTest {
+        for (preparing in listOf(true, false)) {
+            for (serverDelay in listOf(null, 60_000L)) {
+                val store = FakeMutationStore(command())
+                var now = 1_000L
+                val failure = GatewayOutcome.Failure(if (serverDelay == null) GatewayFailureCategory.TIMEOUT
+                    else GatewayFailureCategory.RATE_LIMITED, retryAfterMillis = serverDelay)
+                val runner = DurableMutationOrchestrator(store,
+                    MutationPreparationGateway {
+                        if (preparing) { now += 20_000; failure } else success(MutationPreparation.UploadAllowed)
+                    }, MutationUploadGateway { now += 20_000; failure })
+                val result = runner.drain(ACCOUNT, { now })
+                assertEquals(1, result.retryWaiting)
+                val due = 21_000L + (serverDelay ?: 5_000L)
+                val retained = requireNotNull(store.current)
+                assertEquals(due, retained.nextEligibleEpochMillis)
+                assertEquals(1, retained.attemptCount)
+                if (serverDelay == null) assertEquals(!preparing, retained.requiresReconciliation)
+                assertEquals(0, runner.drain(ACCOUNT, { due - 1 }).examined)
+                assertEquals(1, store.eligible(ACCOUNT, due, 1).size)
+            }
+        }
+    }
+
     @Test fun accountBackoffDoesNotClaimOrSpendAttemptsOnUntouchedIntent() = runTest {
         val store = FakeMutationStore(command(id = "waiting", attemptCount = 3))
         var delay = 60_000L

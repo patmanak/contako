@@ -53,7 +53,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AndroidPhotoProjectionReceiptEntity::class,
         AndroidContactIssueEntity::class,
     ],
-    version = 30,
+    version = 31,
     exportSchema = true,
 )
 internal abstract class ContakoDatabase : RoomDatabase() {
@@ -116,8 +116,17 @@ internal abstract class ContakoDatabase : RoomDatabase() {
                     MIGRATION_27_28,
                     MIGRATION_28_29,
                     MIGRATION_29_30,
+                    MIGRATION_30_31,
                 )
                 .build()
+
+        val MIGRATION_30_31: Migration = object : Migration(30, 31) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE outbox_mutations ADD COLUMN last_delete_probe_at_epoch_millis INTEGER")
+                db.execSQL("CREATE INDEX index_outbox_blocked_delete_probes ON outbox_mutations " +
+                    "(account_id,aggregate_type,operation,state,last_delete_probe_at_epoch_millis,aggregate_id)")
+            }
+        }
 
         val MIGRATION_29_30: Migration = object : Migration(29, 30) {
             override fun migrate(db: SupportSQLiteDatabase) {

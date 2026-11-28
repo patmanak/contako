@@ -84,24 +84,24 @@ internal class AndroidGroupProjectionPolicy {
         groups: List<ContactGroup>,
     ): AndroidGroupMembershipProjection {
         validateGroups(contact.accountId, groups)
+        return projectMemberships(contact) { emailId ->
+            groups.asSequence().filterNot(ContactGroup::isDeleted).filter { group ->
+                group.memberships.any { it.contactId == contact.id && it.emailValueId == emailId }
+            }.map(ContactGroup::id).toSortedSet()
+        }
+    }
+
+    /** The lookup contains active canonical group IDs for this account and contact. */
+    fun projectMemberships(contact: CanonicalContact, groupsForEmail: (String) -> Set<String>): AndroidGroupMembershipProjection {
         val email = CanonicalPrimaryValuePolicy.preferredEmail(contact)
             ?: return AndroidGroupMembershipProjection(
                 preferredEmailValueId = null,
                 canonicalGroupIds = emptySet(),
                 availability = AndroidGroupMembershipAvailability.NO_EMAIL,
             )
-        val desired = groups.asSequence()
-            .filterNot(ContactGroup::isDeleted)
-            .filter { group ->
-                group.memberships.any { membership ->
-                    membership.contactId == contact.id && membership.emailValueId == email.id
-                }
-            }
-            .map(ContactGroup::id)
-            .toSortedSet()
         return AndroidGroupMembershipProjection(
             preferredEmailValueId = email.id,
-            canonicalGroupIds = desired,
+            canonicalGroupIds = groupsForEmail(email.id),
             availability = AndroidGroupMembershipAvailability.AVAILABLE,
         )
     }
@@ -167,7 +167,7 @@ internal class AndroidGroupProjectionPolicy {
     private fun fail(category: AndroidGroupProjectionFailure): Nothing =
         throw AndroidGroupProjectionException(category)
 
-    private companion object {
+    companion object {
         const val MAX_GROUPS = 512
     }
 }

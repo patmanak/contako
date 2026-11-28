@@ -141,7 +141,11 @@ internal data class GroupMembershipEntity(
 @Entity(
     tableName = "outbox_mutations",
     primaryKeys = ["account_id", "aggregate_type", "aggregate_id"],
-    indices = [Index(value = ["account_id", "next_attempt_at_epoch_millis"])],
+    indices = [
+        Index(value = ["account_id", "next_attempt_at_epoch_millis"]),
+        Index(name = "index_outbox_blocked_delete_probes", value = ["account_id", "aggregate_type", "operation",
+            "state", "last_delete_probe_at_epoch_millis", "aggregate_id"]),
+    ],
 )
 internal data class OutboxMutationEntity(
     @ColumnInfo(name = "account_id") val accountId: String,
@@ -170,6 +174,7 @@ internal data class OutboxMutationEntity(
     @ColumnInfo(name = "interval_earliest_epoch_millis") val intervalEarliestEpochMillis: Long? = null,
     @ColumnInfo(name = "interval_latest_epoch_millis") val intervalLatestEpochMillis: Long? = null,
     @ColumnInfo(name = "clock_jump_detected") val clockJumpDetected: Boolean = false,
+    @ColumnInfo(name = "last_delete_probe_at_epoch_millis") val lastDeleteProbeAtEpochMillis: Long? = null,
 ) {
     override fun toString(): String =
         "OutboxMutationEntity(REDACTED, operation=$operation, revision=$revision, " +

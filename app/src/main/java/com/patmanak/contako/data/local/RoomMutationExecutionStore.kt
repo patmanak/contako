@@ -42,12 +42,19 @@ internal class RoomMutationExecutionStore(
 
     override suspend fun reconcileBlockedDeletes(accountId: String, nowEpochMillis: Long, mayRead: suspend () -> Boolean): Int {
         val reader = existence ?: return 0
+        if (nowEpochMillis < 0 || !mayRead()) return 0
+        val dao = database.outboxDao()
+        val due = dao.dueBlockedDeleteProbes(accountId, nowEpochMillis - BLOCKED_DELETE_PROBE_INTERVAL_MILLIS,
+            nowEpochMillis, BLOCKED_DELETE_PROBE_LIMIT)
         var reconciled = 0
-        for (intent in database.outboxDao().getAll(accountId).filter {
-            it.aggregateType == AggregateType.CONTACT.name && it.operation == MutationOperation.DELETE.name &&
-                it.state == DurableMutationState.ACTION_REQUIRED.name && it.remoteIdentity != null
-        }) {
+        for (candidate in due) {
             if (!mayRead()) break
+            // Rotate even if the process is stopped during this read. The stamp is scoped to
+            // this exact revision and does not spend a write attempt or change its deadline.
+            val intent = database.withTransaction {
+                if (dao.get(accountId, candidate.aggregateType, candidate.aggregateId) != candidate) return@withTransaction null
+                candidate.copy(lastDeleteProbeAtEpochMillis = nowEpochMillis).also { dao.upsert(it) }
+            } ?: continue
             val remoteId = requireNotNull(intent.remoteIdentity)
             val proof = reader.check(AccountScope(accountId), RemoteContactId(remoteId))
             when (proof) {
@@ -396,14 +403,19 @@ private fun OutboxMutationEntity.isBoundAmbiguousCreateConflict(): Boolean =
 
 private class ChangedRecoveryGeneration : RuntimeException(null, null, false, false)
 
+internal const val BLOCKED_DELETE_PROBE_LIMIT = 8
+internal const val BLOCKED_DELETE_PROBE_INTERVAL_MILLIS = 15 * 60 * 1_000L
+
 private val STOP_DELETE_CHECKS = setOf(
     GatewayFailureCategory.RATE_LIMITED, GatewayFailureCategory.CANCELLED, GatewayFailureCategory.NETWORK_UNAVAILABLE,
+    GatewayFailureCategory.TIMEOUT, GatewayFailureCategory.REMOTE_SERVICE_FAILURE,
     GatewayFailureCategory.AUTHENTICATION_REQUIRED, GatewayFailureCategory.SIGN_IN_RESTRICTED,
     GatewayFailureCategory.CLIENT_IDENTITY_REJECTED, GatewayFailureCategory.HUMAN_VERIFICATION_REQUIRED,
+    GatewayFailureCategory.UNSUPPORTED_AUTHENTICATION, GatewayFailureCategory.ACCOUNT_ALREADY_CONNECTED,
     GatewayFailureCategory.LOCAL_REQUEST_BUDGET_EXHAUSTED,
 )
 
-private fun OutboxMutationEntity.toCommand() = DurableMutationCommand(
+internal fun OutboxMutationEntity.toCommand() = DurableMutationCommand(
     accountId = accountId,
     aggregateType = aggregateType,
     aggregateId = aggregateId,

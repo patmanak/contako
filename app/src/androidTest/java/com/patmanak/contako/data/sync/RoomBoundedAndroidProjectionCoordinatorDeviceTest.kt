@@ -12,6 +12,8 @@ import com.patmanak.contako.data.android.RoomAndroidProjectionLedger
 import com.patmanak.contako.data.android.mapping.AndroidGroupMembershipAvailability
 import com.patmanak.contako.data.android.mapping.AndroidGroupMembershipSnapshot
 import com.patmanak.contako.data.android.mapping.AndroidGroupMembershipSnapshotBinaryCodec
+import com.patmanak.contako.data.android.mapping.AndroidGroupMembershipLocatorMapping
+import com.patmanak.contako.data.android.mapping.AndroidGroupProjectionPolicy
 import com.patmanak.contako.data.android.mapping.CanonicalAndroidContactMapper
 import com.patmanak.contako.data.android.mapping.AndroidContactSnapshotBinaryCodec
 import com.patmanak.contako.data.local.AndroidProjectionBaselineEntity
@@ -25,6 +27,8 @@ import com.patmanak.contako.data.local.ContakoDatabase
 import com.patmanak.contako.domain.model.CanonicalContact
 import com.patmanak.contako.domain.model.ContactValue
 import com.patmanak.contako.domain.model.ContactValueKind
+import com.patmanak.contako.domain.model.ContactGroup
+import com.patmanak.contako.domain.model.GroupMembership
 import com.patmanak.contako.data.local.toEntity
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
@@ -179,10 +183,44 @@ class RoomBoundedAndroidProjectionCoordinatorDeviceTest {
         assertEquals(AndroidBoundedPageResult.Applied, coordinator.projectPage(CONTEXT, null).second)
     }
 
-    private suspend fun seedCurrentCleanProjection(): CanonicalContact {
+    @Test fun receiptUsesOnlyActiveGroupsForThePreferredOccurrenceAndStillEnforcesTheWholeCatalogLimit() = runBlocking {
+        val preferred = ContactValue("preferred", ContactValueKind.EMAIL, "same@example.test", isPrimary = true, order = 0)
+        val secondary = preferred.copy(id = "secondary", isPrimary = false, order = 1)
+        val contact = seedCurrentCleanProjection(listOf(preferred, secondary), listOf("visible"))
+        val groupDao = database.contactGroupDao()
+        suspend fun group(id: String, email: ContactValue, deleted: Boolean = false) {
+            val group = ContactGroup(ACCOUNT.value, id, "Shared name", isDeleted = deleted)
+            groupDao.upsert(group.toEntity())
+            groupDao.insertMemberships(listOf(GroupMembership(CONTACT, email.id).toEntity(group)))
+        }
+        group("visible", preferred)
+        group("secondary-only", secondary)
+        group("deleted", preferred, deleted = true)
+        val foreign = contact.copy(accountId = "foreign")
+        database.contactDao().upsert(foreign.toEntity())
+        database.contactDao().upsertValues(foreign.values.map { it.toEntity(foreign) })
+        val foreignGroup = ContactGroup(foreign.accountId, "other-group", "Shared name")
+        groupDao.upsert(foreignGroup.toEntity())
+        groupDao.insertMemberships(listOf(GroupMembership(CONTACT, preferred.id).toEntity(foreignGroup)))
+        val page = listOf(requireNotNull(database.androidProjectionLedgerDao().get(ACCOUNT.value, CONTACT)))
+        suspend fun current() = currentAndroidProjectionReceiptIds(database, ACCOUNT, CONTEXT.providerEpoch, page)
+        assertEquals(setOf(CONTACT), current())
+        group("new", preferred)
+        assertEquals(emptySet<String>(), current())
+        groupDao.deleteMembership(ACCOUNT.value, "new", CONTACT, preferred.id)
+        assertEquals(setOf(CONTACT), current())
+        repeat(AndroidGroupProjectionPolicy.MAX_GROUPS - 3) { index ->
+            groupDao.upsert(ContactGroup(ACCOUNT.value, "empty-$index", "Empty", isDeleted = true).toEntity())
+        }
+        assertEquals(emptySet<String>(), current())
+    }
+
+    private suspend fun seedCurrentCleanProjection(values: List<ContactValue> = emptyList(),
+        preferredGroups: List<String> = emptyList()): CanonicalContact {
         seed(clean = true)
-        val canonical = CanonicalContact(ACCOUNT.value, CONTACT, remoteContactId = "source")
+        val canonical = CanonicalContact(ACCOUNT.value, CONTACT, remoteContactId = "source", values = values)
         database.contactDao().upsert(canonical.toEntity())
+        database.contactDao().upsertValues(values.map { it.toEntity(canonical) })
         val mapper = CanonicalAndroidContactMapper()
         val contactSnapshot = mapper.project(canonical)
         val fingerprint = mapper.fingerprint(contactSnapshot).sha256Hex
@@ -194,7 +232,9 @@ class RoomBoundedAndroidProjectionCoordinatorDeviceTest {
         database.androidProjectionLedgerDao().upsertBaseline(AndroidProjectionBaselineEntity(ACCOUNT.value, CONTACT, fingerprint,
             AndroidContactSnapshotBinaryCodec.encode(contactSnapshot)))
         val snapshot = AndroidGroupMembershipSnapshot.create(
-            ACCOUNT.value, CONTACT, null, AndroidGroupMembershipAvailability.NO_EMAIL, emptyList(),
+            ACCOUNT.value, CONTACT, values.firstOrNull()?.id,
+            if (values.isEmpty()) AndroidGroupMembershipAvailability.NO_EMAIL else AndroidGroupMembershipAvailability.AVAILABLE,
+            preferredGroups.mapIndexed { index, id -> AndroidGroupMembershipLocatorMapping(id, index + 1L, index + 1L) },
         )
         val encoded = AndroidGroupMembershipSnapshotBinaryCodec.encode(snapshot)
         val groupFingerprint = snapshot.semanticFingerprint().sha256Hex
