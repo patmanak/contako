@@ -24,6 +24,15 @@ product target; [known limitations](KNOWN_LIMITATIONS.md) describe current gaps.
   recognized technical settings. Names alone MUST NOT keep such a card visible.
   Unknown domains and cards with other useful data MUST remain visible. Filtering MUST NOT
   change contacts, access peers or restrict Sync work, errors or counts.
+- The account menu MUST offer a read-only upcoming-birthdays page. It MUST list
+  contacts by their next birthday from the already loaded local directory,
+  independent of search, and MUST NOT start synchronization, read the system
+  provider or change contact data. Only the stored full and yearless birthday
+  forms are listed; imported text or partial dates are not guessed.
+- Birthday reminders MUST be opt-in rules of days before and local time,
+  kept in app preferences. One alarm MUST announce due birthdays while the app
+  is not running. Exact timing relies on Android's "Alarms & reminders" access;
+  without it the reminder may arrive late, and the app MUST say so.
 - Contact detail/editing MUST support repeated values, primary selection,
   structured/display names, photos/logos and the advanced fields in
   [the mapping contract](CONTACTS.md). Compatible edits MUST preserve unknown

@@ -525,4 +525,48 @@
     <string name="sync_create_anyway">Create anyway</string>
     <string name="sync_create_anyway_warning">The previous creation could not be verified. Creating again may duplicate this contact on Proton.</string>
     <string name="sync_retry_match_unverified">A possible Proton match was found, but another contact could not be read.</string>
+    <string name="nav_birthdays">Birthdays</string>
+    <string name="birthdays_empty_title">No birthdays yet</string>
+    <string name="birthdays_empty_body">Add a birthday to a contact to see it here.</string>
+    <string name="birthday_today">Today</string>
+    <string name="birthday_tomorrow">Tomorrow</string>
+    <plurals name="birthday_in_days">
+        <item quantity="one">In %1$d day</item>
+        <item quantity="other">In %1$d days</item>
+    </plurals>
+    <string name="birthday_turns_age">Turns %1$d</string>
+    <string name="settings_birthday_reminders">Birthday reminders</string>
+    <string name="birthday_reminders_empty_title">No reminders yet</string>
+    <string name="birthday_reminders_empty_body">Add a reminder to get notified before a birthday.</string>
+    <string name="birthday_reminder_add">Add reminder</string>
+    <string name="birthday_reminder_days_before_label">Days before the birthday</string>
+    <string name="birthday_reminder_days_before_invalid">Enter a number from 0 to 365.</string>
+    <string name="birthday_reminder_duplicate">This reminder already exists.</string>
+    <string name="birthday_reminder_time_label">Time</string>
+    <plurals name="birthday_reminder_days_before">
+        <item quantity="one">%1$d day before</item>
+        <item quantity="other">%1$d days before</item>
+    </plurals>
+    <string name="birthday_reminder_on_the_day">On the day</string>
+    <string name="birthday_reminder_remove">Remove reminder</string>
+    <string name="birthday_reminder_notifications_on">Notifications are allowed</string>
+    <string name="birthday_reminder_notifications_off">Notifications are off, so reminders cannot be shown.</string>
+    <string name="birthday_reminder_allow_notifications">Allow notifications</string>
+    <string name="birthday_reminder_notification_settings">Notification settings</string>
+    <string name="birthday_reminder_exact_on">Exact timing is allowed</string>
+    <string name="birthday_reminder_exact_off">Without exact timing, reminders may arrive late.</string>
+    <string name="birthday_reminder_allow_exact">Allow exact timing</string>
+    <string name="birthday_reminder_failed">A reminder could not be shown.</string>
+    <string name="birthday_notification_channel">Birthday reminders</string>
+    <string name="birthday_notification_today">Birthdays today</string>
+    <string name="birthday_notification_tomorrow">Birthdays tomorrow</string>
+    <plurals name="birthday_notification_in_days">
+        <item quantity="one">Birthday in %1$d day</item>
+        <item quantity="other">Birthdays in %1$d days</item>
+    </plurals>
+    <plurals name="birthday_notification_more">
+        <item quantity="one">+ %1$d other</item>
+        <item quantity="other">+ %1$d others</item>
+    </plurals>
+    <string name="birthday_notification_locked">Open Contako to see whose birthday it is.</string>
 </resources>

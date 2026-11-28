@@ -533,4 +533,52 @@
     <string name="sync_create_anyway">Créer quand même</string>
     <string name="sync_create_anyway_warning">La création précédente n’a pas pu être vérifiée. Une nouvelle création peut produire un doublon sur Proton.</string>
     <string name="sync_retry_match_unverified">Une correspondance possible existe sur Proton, mais une autre fiche est illisible.</string>
+    <string name="nav_birthdays">Anniversaires</string>
+    <string name="birthdays_empty_title">Aucun anniversaire pour le moment</string>
+    <string name="birthdays_empty_body">Ajoutez un anniversaire à un contact pour le voir ici.</string>
+    <string name="birthday_today">Aujourd’hui</string>
+    <string name="birthday_tomorrow">Demain</string>
+    <plurals name="birthday_in_days">
+        <item quantity="one">Dans %1$d jour</item>
+        <item quantity="many">Dans %1$d jours</item>
+        <item quantity="other">Dans %1$d jours</item>
+    </plurals>
+    <string name="birthday_turns_age">%1$d ans</string>
+    <string name="settings_birthday_reminders">Rappels d’anniversaire</string>
+    <string name="birthday_reminders_empty_title">Aucun rappel pour le moment</string>
+    <string name="birthday_reminders_empty_body">Ajoutez un rappel pour être averti avant un anniversaire.</string>
+    <string name="birthday_reminder_add">Ajouter un rappel</string>
+    <string name="birthday_reminder_days_before_label">Jours avant l’anniversaire</string>
+    <string name="birthday_reminder_days_before_invalid">Saisissez un nombre entre 0 et 365.</string>
+    <string name="birthday_reminder_duplicate">Ce rappel existe déjà.</string>
+    <string name="birthday_reminder_time_label">Heure</string>
+    <plurals name="birthday_reminder_days_before">
+        <item quantity="one">%1$d jour avant</item>
+        <item quantity="many">%1$d jours avant</item>
+        <item quantity="other">%1$d jours avant</item>
+    </plurals>
+    <string name="birthday_reminder_on_the_day">Le jour même</string>
+    <string name="birthday_reminder_remove">Supprimer le rappel</string>
+    <string name="birthday_reminder_notifications_on">Les notifications sont autorisées</string>
+    <string name="birthday_reminder_notifications_off">Les notifications sont désactivées, donc les rappels ne peuvent pas s’afficher.</string>
+    <string name="birthday_reminder_allow_notifications">Autoriser les notifications</string>
+    <string name="birthday_reminder_notification_settings">Paramètres de notification</string>
+    <string name="birthday_reminder_exact_on">L’heure exacte est autorisée</string>
+    <string name="birthday_reminder_exact_off">Sans heure exacte, les rappels peuvent arriver en retard.</string>
+    <string name="birthday_reminder_allow_exact">Autoriser l’heure exacte</string>
+    <string name="birthday_reminder_failed">Un rappel n’a pas pu s’afficher.</string>
+    <string name="birthday_notification_channel">Rappels d’anniversaire</string>
+    <string name="birthday_notification_today">Anniversaires aujourd’hui</string>
+    <string name="birthday_notification_tomorrow">Anniversaires demain</string>
+    <plurals name="birthday_notification_in_days">
+        <item quantity="one">Anniversaire dans %1$d jour</item>
+        <item quantity="many">Anniversaires dans %1$d jours</item>
+        <item quantity="other">Anniversaires dans %1$d jours</item>
+    </plurals>
+    <plurals name="birthday_notification_more">
+        <item quantity="one">+ %1$d autre personne</item>
+        <item quantity="many">+ %1$d autres personnes</item>
+        <item quantity="other">+ %1$d autres personnes</item>
+    </plurals>
+    <string name="birthday_notification_locked">Ouvrez Contako pour voir qui fête son anniversaire.</string>
 </resources>

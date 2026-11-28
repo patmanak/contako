@@ -26,6 +26,7 @@ Screenshots show the application interface with fictional contacts.
   synchronization work.
 - Create, edit and delete contacts, including repeated fields and contact images.
 - Manage Proton groups and assign them to individual email addresses.
+- See whose birthday is next in one list and get reminders at times you choose.
 - Use compatible system contact applications to edit the Contako contact account.
 - Synchronize local changes automatically, inspect pending work and request repair.
 - Sign in with a Proton account, including TOTP 2FA and CAPTCHA.

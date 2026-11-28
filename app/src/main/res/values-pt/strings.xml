@@ -533,4 +533,52 @@
     <string name="sync_create_anyway">Criar mesmo assim</string>
     <string name="sync_create_anyway_warning">Não foi possível verificar a criação anterior. Criar novamente pode duplicar este contacto no Proton.</string>
     <string name="sync_retry_match_unverified">Foi encontrada uma possível correspondência no Proton, mas não foi possível ler outro contacto.</string>
+    <string name="nav_birthdays">Aniversários</string>
+    <string name="birthdays_empty_title">Ainda sem aniversários</string>
+    <string name="birthdays_empty_body">Adicione um aniversário a um contacto para o ver aqui.</string>
+    <string name="birthday_today">Hoje</string>
+    <string name="birthday_tomorrow">Amanhã</string>
+    <plurals name="birthday_in_days">
+        <item quantity="one">Em %1$d dia</item>
+        <item quantity="many">Em %1$d dias</item>
+        <item quantity="other">Em %1$d dias</item>
+    </plurals>
+    <string name="birthday_turns_age">Faz %1$d</string>
+    <string name="settings_birthday_reminders">Lembretes de aniversário</string>
+    <string name="birthday_reminders_empty_title">Ainda sem lembretes</string>
+    <string name="birthday_reminders_empty_body">Adicione um lembrete para receber uma notificação antes de um aniversário.</string>
+    <string name="birthday_reminder_add">Adicionar lembrete</string>
+    <string name="birthday_reminder_days_before_label">Dias antes do aniversário</string>
+    <string name="birthday_reminder_days_before_invalid">Introduza um número de 0 a 365.</string>
+    <string name="birthday_reminder_duplicate">Este lembrete já existe.</string>
+    <string name="birthday_reminder_time_label">Hora</string>
+    <plurals name="birthday_reminder_days_before">
+        <item quantity="one">%1$d dia antes</item>
+        <item quantity="many">%1$d dias antes</item>
+        <item quantity="other">%1$d dias antes</item>
+    </plurals>
+    <string name="birthday_reminder_on_the_day">No próprio dia</string>
+    <string name="birthday_reminder_remove">Remover lembrete</string>
+    <string name="birthday_reminder_notifications_on">As notificações estão permitidas</string>
+    <string name="birthday_reminder_notifications_off">As notificações estão desativadas, por isso os lembretes não podem ser mostrados.</string>
+    <string name="birthday_reminder_allow_notifications">Permitir notificações</string>
+    <string name="birthday_reminder_notification_settings">Definições de notificações</string>
+    <string name="birthday_reminder_exact_on">A hora exata está permitida</string>
+    <string name="birthday_reminder_exact_off">Sem a hora exata, os lembretes podem chegar atrasados.</string>
+    <string name="birthday_reminder_allow_exact">Permitir hora exata</string>
+    <string name="birthday_reminder_failed">Não foi possível mostrar um lembrete.</string>
+    <string name="birthday_notification_channel">Lembretes de aniversário</string>
+    <string name="birthday_notification_today">Aniversários hoje</string>
+    <string name="birthday_notification_tomorrow">Aniversários amanhã</string>
+    <plurals name="birthday_notification_in_days">
+        <item quantity="one">Aniversário dentro de %1$d dia</item>
+        <item quantity="many">Aniversários dentro de %1$d dias</item>
+        <item quantity="other">Aniversários dentro de %1$d dias</item>
+    </plurals>
+    <plurals name="birthday_notification_more">
+        <item quantity="one">+ %1$d outra pessoa</item>
+        <item quantity="many">+ %1$d outras pessoas</item>
+        <item quantity="other">+ %1$d outras pessoas</item>
+    </plurals>
+    <string name="birthday_notification_locked">Abra o Contako para ver quem faz anos.</string>
 </resources>

@@ -40,6 +40,16 @@ repeatable checks. An unverified case MUST NOT be presented as passed.
 
 ## Interface and runtime
 
+- The birthdays page lists only birthdays stored as a full date or as a day
+  and month. Imported text or partial dates are neither shown nor guessed;
+  February 29 appears on February 28 outside leap years.
+- Birthday reminder timing depends on Android. Exact firing needs the
+  "Alarms & reminders" access; without it the system may delay a reminder.
+  OEM battery savers, a force-stopped app or a signed-out account can prevent
+  a reminder until the next app start. Delivery and the next-alarm re-arming
+  have emulator evidence only; reboot re-arming, the lock-screen version and
+  OEM behavior are not qualified on devices.
+
 - Remote-deletion recovery keeps local drafts on this installation; it is not a
   Proton backup or a general trash folder. Opaque Android-only payloads cannot
   be captured as canonical draft data and block removal of the old source.

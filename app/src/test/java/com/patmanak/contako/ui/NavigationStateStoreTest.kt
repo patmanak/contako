@@ -124,6 +124,33 @@ class NavigationStateStoreTest {
     }
 
     @Test
+    fun birthdaysSurvivesRecreationAndLeavingItOpensTheDirectorySelection() {
+        val handle = SavedStateHandle()
+        val store = NavigationStateStore(handle)
+        store.open(SecondaryDestination.BIRTHDAYS)
+
+        val recreated = NavigationStateStore(handle)
+        assertEquals(SecondaryDestination.BIRTHDAYS, recreated.snapshot().secondary)
+        recreated.select(RootDestination.CONTACTS)
+        recreated.selectItem("synthetic-contact")
+        assertNull(recreated.snapshot().secondary)
+        assertEquals(RootDestination.CONTACTS, recreated.snapshot().destination)
+        assertEquals("synthetic-contact", recreated.snapshot().current.selectedId)
+    }
+
+    @Test
+    fun reminderSettingsSurviveRecreationAndBackLeavesThePage() {
+        val handle = SavedStateHandle()
+        val store = NavigationStateStore(handle)
+        store.open(SecondaryDestination.BIRTHDAY_REMINDERS)
+
+        val recreated = NavigationStateStore(handle)
+        assertEquals(SecondaryDestination.BIRTHDAY_REMINDERS, recreated.snapshot().secondary)
+        assertTrue(recreated.back())
+        assertNull(recreated.snapshot().secondary)
+    }
+
+    @Test
     fun removedAccountHelpAndNestedSettingsStatesAreSanitizedOnRestore() {
         listOf("ACCOUNT", "HELP").forEach { removedDestination ->
             val handle = SavedStateHandle(

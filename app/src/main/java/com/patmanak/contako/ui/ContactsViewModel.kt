@@ -11,12 +11,14 @@ import com.patmanak.contako.domain.model.ContactGroup
 import com.patmanak.contako.domain.model.ContactValue
 import com.patmanak.contako.domain.model.ContactValueKind
 import com.patmanak.contako.domain.model.GroupMembership
+import com.patmanak.contako.domain.policy.BirthdayCalendarPolicy
 import com.patmanak.contako.domain.policy.ContactSearch
 import com.patmanak.contako.domain.policy.ContactDirectoryPolicy
 import com.patmanak.contako.domain.policy.DirectoryFilter
 import com.patmanak.contako.domain.repository.ContactDirectorySnapshot
 import com.patmanak.contako.domain.policy.CanonicalPrimaryValuePolicy
 import com.patmanak.contako.domain.policy.PostalAddressPolicy
+import com.patmanak.contako.domain.policy.UpcomingBirthday
 import com.patmanak.contako.domain.policy.OrganizationPolicy
 import com.patmanak.contako.domain.repository.ContactGroupAssignment
 import com.patmanak.contako.domain.model.GroupOperation
@@ -24,6 +26,8 @@ import com.patmanak.contako.domain.repository.ContactRepository
 import com.patmanak.contako.domain.repository.SaveResult
 import com.patmanak.contako.data.proton.ProtonContactFieldValidator
 import com.patmanak.contako.data.proton.EditableValueError
+import java.time.Instant
+import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -194,6 +198,8 @@ class ContactsViewModel(
     deniedGroupOperations: kotlinx.coroutines.flow.Flow<Set<GroupOperation>> = kotlinx.coroutines.flow.flowOf(emptySet()),
     private val mutationAdmission: ContactMutationAdmission = UnrestrictedContactMutationAdmission,
     private val directoryClock: () -> Long = System::currentTimeMillis,
+    /** Converts the directory clock into the calendar day used for upcoming birthdays. */
+    private val birthdayZone: ZoneId = ZoneId.systemDefault(),
     groupAssignmentAvailability: Flow<com.patmanak.contako.domain.model.EmailGroupAssignmentAvailability> =
         flowOf(com.patmanak.contako.domain.model.EmailGroupAssignmentAvailability.UNKNOWN),
     private val directoryDispatcher: CoroutineDispatcher = Dispatchers.Default,
@@ -495,6 +501,19 @@ class ContactsViewModel(
             clearMissingSelection(RootDestination.CONTACTS, contacts.map { it.id }.toSet())
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    /** Derived from the unfiltered directory, so search never hides a birthday from the overview page. */
+    val upcomingBirthdays: StateFlow<List<UpcomingBirthday>> = allContacts.flatMapLatest { contacts ->
+        flow {
+            while (true) {
+                emit(contacts to Instant.ofEpochMilli(directoryClock()).atZone(birthdayZone).toLocalDate())
+                // The reference day comes from the injected clock. The tick only lets an open page
+                // follow a day rollover; nothing is observed while the page is closed.
+                delay(BIRTHDAY_REFRESH_MILLIS)
+            }
+        }
+    }.map { (contacts, today) -> BirthdayCalendarPolicy.upcoming(contacts, today) }
+        .flowOn(directoryDispatcher)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private val allGroups = repository.observeGroups(accountId)
         .onEach { groups ->
             clearMissingSelection(RootDestination.GROUPS, groups.map { it.id }.toSet())
@@ -771,6 +790,14 @@ class ContactsViewModel(
     fun openContactFromGroup(contact: CanonicalContact) {
         navigationStore.select(RootDestination.CONTACTS)
         navigationStore.selectItem(contact.id)
+        navigation.value = navigationStore.snapshot()
+    }
+
+    /** Leaves the birthdays page for the contact's detail in the directory. */
+    fun openUpcomingBirthday(contactId: String) {
+        if (!acceptsMutation()) return
+        navigationStore.select(RootDestination.CONTACTS)
+        navigationStore.selectItem(contactId)
         navigation.value = navigationStore.snapshot()
     }
 
@@ -1508,6 +1535,9 @@ class ContactsViewModel(
 
 /** Minimum time an active sync stays visible, so a fast pass is still perceivable. */
 private const val MIN_ACTIVITY_VISIBLE_MILLIS = 900L
+
+/** How often an observed birthdays page re-reads the reference day. */
+private const val BIRTHDAY_REFRESH_MILLIS = 60_000L
 
 /**
  * Emits activity immediately, but keeps a non-idle value on screen for at least [minVisibleMillis].

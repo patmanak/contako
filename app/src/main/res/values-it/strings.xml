@@ -533,4 +533,52 @@
     <string name="sync_create_anyway">Crea comunque</string>
     <string name="sync_create_anyway_warning">La creazione precedente non è stata verificata. Creare di nuovo potrebbe duplicare questo contatto su Proton.</string>
     <string name="sync_retry_match_unverified">È stata trovata una possibile corrispondenza in Proton, ma non è stato possibile leggere un altro contatto.</string>
+    <string name="nav_birthdays">Compleanni</string>
+    <string name="birthdays_empty_title">Ancora nessun compleanno</string>
+    <string name="birthdays_empty_body">Aggiungi un compleanno a un contatto per vederlo qui.</string>
+    <string name="birthday_today">Oggi</string>
+    <string name="birthday_tomorrow">Domani</string>
+    <plurals name="birthday_in_days">
+        <item quantity="one">Tra %1$d giorno</item>
+        <item quantity="many">Tra %1$d giorni</item>
+        <item quantity="other">Tra %1$d giorni</item>
+    </plurals>
+    <string name="birthday_turns_age">Compie %1$d anni</string>
+    <string name="settings_birthday_reminders">Promemoria compleanni</string>
+    <string name="birthday_reminders_empty_title">Ancora nessun promemoria</string>
+    <string name="birthday_reminders_empty_body">Aggiungi un promemoria per ricevere una notifica prima di un compleanno.</string>
+    <string name="birthday_reminder_add">Aggiungi promemoria</string>
+    <string name="birthday_reminder_days_before_label">Giorni prima del compleanno</string>
+    <string name="birthday_reminder_days_before_invalid">Inserisci un numero da 0 a 365.</string>
+    <string name="birthday_reminder_duplicate">Questo promemoria esiste già.</string>
+    <string name="birthday_reminder_time_label">Ora</string>
+    <plurals name="birthday_reminder_days_before">
+        <item quantity="one">%1$d giorno prima</item>
+        <item quantity="many">%1$d giorni prima</item>
+        <item quantity="other">%1$d giorni prima</item>
+    </plurals>
+    <string name="birthday_reminder_on_the_day">Il giorno stesso</string>
+    <string name="birthday_reminder_remove">Rimuovi promemoria</string>
+    <string name="birthday_reminder_notifications_on">Le notifiche sono consentite</string>
+    <string name="birthday_reminder_notifications_off">Le notifiche sono disattivate, quindi i promemoria non possono essere mostrati.</string>
+    <string name="birthday_reminder_allow_notifications">Consenti notifiche</string>
+    <string name="birthday_reminder_notification_settings">Impostazioni notifiche</string>
+    <string name="birthday_reminder_exact_on">L’ora esatta è consentita</string>
+    <string name="birthday_reminder_exact_off">Senza l’ora esatta i promemoria possono arrivare in ritardo.</string>
+    <string name="birthday_reminder_allow_exact">Consenti ora esatta</string>
+    <string name="birthday_reminder_failed">Impossibile mostrare un promemoria.</string>
+    <string name="birthday_notification_channel">Promemoria compleanni</string>
+    <string name="birthday_notification_today">Compleanni oggi</string>
+    <string name="birthday_notification_tomorrow">Compleanni domani</string>
+    <plurals name="birthday_notification_in_days">
+        <item quantity="one">Compleanno tra %1$d giorno</item>
+        <item quantity="many">Compleanni tra %1$d giorni</item>
+        <item quantity="other">Compleanni tra %1$d giorni</item>
+    </plurals>
+    <plurals name="birthday_notification_more">
+        <item quantity="one">+ %1$d altra persona</item>
+        <item quantity="many">+ %1$d altre persone</item>
+        <item quantity="other">+ %1$d altre persone</item>
+    </plurals>
+    <string name="birthday_notification_locked">Apri Contako per vedere chi compie gli anni.</string>
 </resources>

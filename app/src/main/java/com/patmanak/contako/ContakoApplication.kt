@@ -18,6 +18,13 @@ import com.patmanak.contako.data.sync.AndroidExistingContactPlanRepairObserver
 import com.patmanak.contako.data.sync.AndroidExistingContactPlanRepairReason
 
 import android.app.Application
+import com.patmanak.contako.android.reminders.AndroidBirthdayAlarmScheduler
+import com.patmanak.contako.android.reminders.BirthdayReminderCoordinator
+import com.patmanak.contako.android.reminders.BirthdayReminderEnvironment
+import com.patmanak.contako.android.reminders.BirthdayReminderNotifier
+import com.patmanak.contako.android.reminders.BirthdayReminderStore
+import com.patmanak.contako.android.reminders.ContakoBirthdayReminderRuntime
+import com.patmanak.contako.android.reminders.SharedPreferencesBirthdayReminderStore
 import com.patmanak.contako.android.sync.AndroidAccountSyncRunnerResolver
 import com.patmanak.contako.android.sync.ContakoSyncAdapterRuntime
 import com.patmanak.contako.android.account.AccountRemovalCoordinator
@@ -31,6 +38,7 @@ import com.patmanak.contako.data.proton.ProtonGateCRuntime
 import com.patmanak.contako.data.proton.GateCInteractiveHumanVerification
 import com.patmanak.contako.data.sync.ProductionSharedSyncRuntime
 import com.patmanak.contako.data.sync.composeProductionSharedSyncRuntime
+import com.patmanak.contako.domain.policy.BirthdayReminderRule
 import com.patmanak.contako.domain.repository.ContactRepository
 import com.patmanak.contako.data.sync.RoomSyncRecoveryDataSource
 import com.patmanak.contako.data.sync.AndroidNetworkStateProvider
@@ -51,6 +59,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import com.patmanak.contako.data.proton.GateCAuthDiagnostic
 import com.patmanak.contako.data.proton.GateCAuthDiagnosticEvent
@@ -59,7 +68,8 @@ import com.patmanak.contako.data.sync.SyncPassStageObserver
 import com.patmanak.contako.data.sync.RemoteContactActionRequiredObserver
 import com.patmanak.contako.domain.sync.SyncTrigger
 
-class ContakoApplication : Application(), ContakoSyncAdapterRuntime, ContakoAccountRemovalRuntime {
+class ContakoApplication : Application(), ContakoSyncAdapterRuntime, ContakoAccountRemovalRuntime,
+    ContakoBirthdayReminderRuntime {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val database: ContakoDatabase by lazy { ContakoDatabase.create(this) }
 
@@ -83,6 +93,32 @@ class ContakoApplication : Application(), ContakoSyncAdapterRuntime, ContakoAcco
 
     internal val languagePreferences: LanguagePreferenceBoundary by lazy {
         AndroidLanguagePreferenceStore(this)
+    }
+
+    internal val birthdayReminderStore: BirthdayReminderStore by lazy { SharedPreferencesBirthdayReminderStore(this) }
+
+    /** New rules start a fresh delivery window; nothing before now is caught up. */
+    internal fun setBirthdayReminderRules(rules: List<BirthdayReminderRule>) =
+        birthdayReminderStore.setRules(rules, System.currentTimeMillis())
+
+    /** Production reads the signed-in account's own partition; a local demo may substitute synthetic contacts. */
+    internal var birthdayReminderEnvironment: BirthdayReminderEnvironment = object : BirthdayReminderEnvironment {
+        override suspend fun isAccountReady() = protonGateCRuntime.readyOwnerUserId() != null
+        override suspend fun contacts() =
+            contactRepository.observeDirectory(protonGateCRuntime.accountScope.value).first().contacts
+    }
+    private val currentReminderEnvironment = object : BirthdayReminderEnvironment {
+        override suspend fun isAccountReady() = birthdayReminderEnvironment.isAccountReady()
+        override suspend fun contacts() = birthdayReminderEnvironment.contacts()
+    }
+    override val birthdayReminders: BirthdayReminderCoordinator by lazy {
+        BirthdayReminderCoordinator(birthdayReminderStore, AndroidBirthdayAlarmScheduler(this),
+            BirthdayReminderNotifier(this), currentReminderEnvironment)
+    }
+    override val birthdayReminderScope: CoroutineScope get() = applicationScope
+
+    internal fun refreshBirthdayReminders() {
+        applicationScope.launch { birthdayReminders.refresh() }
     }
 
     internal val humanVerification: GateCInteractiveHumanVerification by lazy {
@@ -118,7 +154,10 @@ class ContakoApplication : Application(), ContakoSyncAdapterRuntime, ContakoAcco
             this,
             database,
             protonGateCRuntime,
-            stopScheduling = syncSchedulingPolicy::close,
+            stopScheduling = {
+                syncSchedulingPolicy.close()
+                birthdayReminders.cancel()
+            },
             syncRunnerObserver = object : com.patmanak.contako.domain.sync.SyncRunnerObserver {
                 override fun onRequest(trigger: SyncTrigger, scope: com.patmanak.contako.domain.sync.SyncScope,
                     disposition: com.patmanak.contako.domain.sync.SyncRequestDisposition) {
@@ -266,7 +305,12 @@ class ContakoApplication : Application(), ContakoSyncAdapterRuntime, ContakoAcco
         com.patmanak.contako.diagnostics.SyncDiagnosticJournal.initialize(
             java.io.File(noBackupFilesDir, "sync-diagnostics/journal.txt"), applicationScope,
         )
-        if (!instrumentationStartupSuppressed) syncSchedulingPolicy.initialize()
+        if (!instrumentationStartupSuppressed) {
+            syncSchedulingPolicy.initialize()
+            // Every rule change from the settings page re-arms the alarm for the next firing.
+            applicationScope.launch { birthdayReminders.refresh() }
+            applicationScope.launch { birthdayReminderStore.rules.drop(1).collect { birthdayReminders.refresh() } }
+        }
         if (BuildConfig.SANITIZED_DIAGNOSTICS || BuildConfig.SYNC_DIAGNOSTICS) applicationScope.launch {
             RoomSyncStatusStore(database).observe(protonGateCRuntime.accountScope.value)
                 .catch { /* Optional diagnostics MUST NOT terminate the application on a Room read failure. */ }

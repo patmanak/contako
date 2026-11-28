@@ -143,6 +143,8 @@ JVM suite, remove --tests. XML/HTML results stay under app/build/, never in Git.
 | UT-10 | Sign-out counts native intent and refuses unsafe cleanup; fresh dialog attempt forgets obsolete warnings. | AccountSignOutCoordinatorTest, ContactsViewModelTest |
 | UT-11 | Closed diagnostics and error-body exclusion; timed bounded journal, retained cause, disk validation/rotation/restart/clear, observer isolation, version suffixes and contact-count/list consistency. | LocalDiagnosticReportTest, SyncDiagnosticJournalTest, SanitizedDiagnosticEventTest, AccountSyncRunnerTest, ProtonGateCAdaptersTest, ContactsViewModelTest |
 | UT-12 | Auth generations/password lifetime, permissions, capability failure classes, route/backup/build boundaries. | PendingLoginPasswordTest, AuthenticationViewModelTest, GroupCapabilityCoordinatorTest, ProjectInvariantTest |
+| UT-13 | Upcoming birthdays: the four stored date shapes, unreadable text, year rollover, February 29 and age; the page derives from the unfiltered directory and the injected day, reads no clock while closed and opens the contact. | BirthdayCalendarPolicyTest, ContactsViewModelBirthdaysTest, NavigationStateStoreTest |
+| UT-14 | Reminder rules: validation, storage codec, next firing, catch-up window and passed birthdays; the coordinator arms one alarm, shows each due date once, keeps the window open when blocked or failed and ends on sign-out. | BirthdayReminderPolicyTest, BirthdayReminderCoordinatorTest |
 
 The shared [dataset](../app/qa/dataset/README.md) provides concrete contact inputs
 and independent expected values. Small existing inline fixtures remain appropriate

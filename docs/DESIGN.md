@@ -96,7 +96,7 @@ and MUST remain replaceable. No asset ownership is reassigned by repository clea
 ## Navigation and directory
 
 Contacts, Groups and Sync are the primary destinations. The menu provides current
-account context, Settings, About, Usage and Sign out. Do not restore a
+account context, Settings, Birthdays, About, Usage and Sign out. Do not restore a
 redundant contacts-requiring-action menu: actionable problems belong in Sync.
 The account address MUST share the menu items' text alignment and wrap inside a
 bounded menu width, including at large font sizes. Information MUST provide a
@@ -105,6 +105,18 @@ Information MUST separate project identity, attribution, privacy and licensing
 (About) from concise features, synchronization behavior and limitations (Usage).
 About and Usage MUST have separate menu entries that open their page directly,
 without intermediate tabs. Back MUST return to the underlying directory context.
+Birthdays opens a read-only page from the menu. It lists contacts by their next
+birthday with a short relative label (today, tomorrow, in a number of days), the
+weekday and date, and the age only when the date has a stored year. Loading and
+failed reads reuse the directory status and never look like an empty list. A row
+uses the 64 dp minimum; touching it opens the contact.
+Settings gains a Birthday reminders entry that opens a rules page. Two status
+rows state whether notifications and exact timing are allowed and offer the
+matching Android setting: an allowed fact is a short label with a check, a
+missing one a warning with an action. Rules are listed as days before and a
+24-hour time with a remove action. Add reminder opens a dialog with a number
+field and a 24-hour clock; invalid or duplicate drafts cannot be saved and
+say why. A reminder that could not be shown is explained on this page.
 The About privacy section MUST link to the publicly readable
 [Privacy Policy](PRIVACY_POLICY.md) using the system URL handler. This policy and
 the Play Store privacy URL MUST describe the same data practices.

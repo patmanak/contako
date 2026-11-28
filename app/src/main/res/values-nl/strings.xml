@@ -525,4 +525,48 @@
     <string name="sync_create_anyway">Toch aanmaken</string>
     <string name="sync_create_anyway_warning">De vorige aanmaak kon niet worden bevestigd. Opnieuw aanmaken kan dit contact dupliceren in Proton.</string>
     <string name="sync_retry_match_unverified">Er is een mogelijke overeenkomst in Proton gevonden, maar een ander contact kon niet worden gelezen.</string>
+    <string name="nav_birthdays">Verjaardagen</string>
+    <string name="birthdays_empty_title">Nog geen verjaardagen</string>
+    <string name="birthdays_empty_body">Voeg een verjaardag toe aan een contact om deze hier te zien.</string>
+    <string name="birthday_today">Vandaag</string>
+    <string name="birthday_tomorrow">Morgen</string>
+    <plurals name="birthday_in_days">
+        <item quantity="one">Over %1$d dag</item>
+        <item quantity="other">Over %1$d dagen</item>
+    </plurals>
+    <string name="birthday_turns_age">Wordt %1$d</string>
+    <string name="settings_birthday_reminders">Verjaardagsherinneringen</string>
+    <string name="birthday_reminders_empty_title">Nog geen herinneringen</string>
+    <string name="birthday_reminders_empty_body">Voeg een herinnering toe om vóór een verjaardag een melding te krijgen.</string>
+    <string name="birthday_reminder_add">Herinnering toevoegen</string>
+    <string name="birthday_reminder_days_before_label">Dagen vóór de verjaardag</string>
+    <string name="birthday_reminder_days_before_invalid">Voer een getal van 0 tot 365 in.</string>
+    <string name="birthday_reminder_duplicate">Deze herinnering bestaat al.</string>
+    <string name="birthday_reminder_time_label">Tijd</string>
+    <plurals name="birthday_reminder_days_before">
+        <item quantity="one">%1$d dag eerder</item>
+        <item quantity="other">%1$d dagen eerder</item>
+    </plurals>
+    <string name="birthday_reminder_on_the_day">Op de dag zelf</string>
+    <string name="birthday_reminder_remove">Herinnering verwijderen</string>
+    <string name="birthday_reminder_notifications_on">Meldingen zijn toegestaan</string>
+    <string name="birthday_reminder_notifications_off">Meldingen staan uit, dus herinneringen kunnen niet worden getoond.</string>
+    <string name="birthday_reminder_allow_notifications">Meldingen toestaan</string>
+    <string name="birthday_reminder_notification_settings">Meldingsinstellingen</string>
+    <string name="birthday_reminder_exact_on">Exacte tijd is toegestaan</string>
+    <string name="birthday_reminder_exact_off">Zonder exacte tijd kunnen herinneringen later aankomen.</string>
+    <string name="birthday_reminder_allow_exact">Exacte tijd toestaan</string>
+    <string name="birthday_reminder_failed">Een herinnering kon niet worden getoond.</string>
+    <string name="birthday_notification_channel">Verjaardagsherinneringen</string>
+    <string name="birthday_notification_today">Verjaardagen vandaag</string>
+    <string name="birthday_notification_tomorrow">Verjaardagen morgen</string>
+    <plurals name="birthday_notification_in_days">
+        <item quantity="one">Verjaardag over %1$d dag</item>
+        <item quantity="other">Verjaardagen over %1$d dagen</item>
+    </plurals>
+    <plurals name="birthday_notification_more">
+        <item quantity="one">+ %1$d ander persoon</item>
+        <item quantity="other">+ %1$d andere personen</item>
+    </plurals>
+    <string name="birthday_notification_locked">Open Contako om te zien wie er jarig is.</string>
 </resources>

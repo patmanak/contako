@@ -173,6 +173,7 @@ fun ContakoApp(
     language: AppLanguage = AppLanguage.SYSTEM,
     onLanguageChange: (AppLanguage) -> Unit = {},
     onConfigureSyncNotifications: () -> Unit = {},
+    birthdayReminders: BirthdayReminderHost? = null,
     onReauthenticate: () -> Unit = {},
     signOutInProgress: Boolean = false,
     accountMutationsBlocked: Boolean = false,
@@ -401,6 +402,7 @@ fun ContakoApp(
                                 language,
                                 onLanguageChange,
                                 onReauthenticate,
+                                birthdayReminders,
                             )
                         } ?: when (state.navigation.destination) {
                             RootDestination.CONTACTS -> ContactsDestination(state, viewModel, expanded)
@@ -2282,6 +2284,8 @@ private val RootDestination.labelResource: Int
 private val SecondaryDestination.labelResource: Int
     get() = when (this) {
         SecondaryDestination.SETTINGS -> R.string.nav_settings
+        SecondaryDestination.BIRTHDAYS -> R.string.nav_birthdays
+        SecondaryDestination.BIRTHDAY_REMINDERS -> R.string.settings_birthday_reminders
         SecondaryDestination.ACTIONS -> R.string.nav_actions
         SecondaryDestination.DIAGNOSTICS -> R.string.diagnostics_title
         SecondaryDestination.ABOUT -> R.string.nav_about
@@ -2324,6 +2328,7 @@ private fun DestinationIcon(destination: RootDestination, icon: ImageVector, sta
 
 private val ACCOUNT_MENU_DESTINATIONS = listOf(
     SecondaryDestination.SETTINGS,
+    SecondaryDestination.BIRTHDAYS,
     SecondaryDestination.ABOUT,
     SecondaryDestination.USAGE,
 )
@@ -2995,7 +3000,20 @@ private fun SecondaryScreen(
     language: AppLanguage,
     onLanguageChange: (AppLanguage) -> Unit,
     onReauthenticate: () -> Unit,
+    birthdayReminders: BirthdayReminderHost?,
 ) {
+    if (destination == SecondaryDestination.BIRTHDAY_REMINDERS) {
+        key(destination) { birthdayReminders?.let { BirthdayReminderSettings(it) } }
+        return
+    }
+    if (destination == SecondaryDestination.BIRTHDAYS) {
+        key(destination) {
+            UpcomingBirthdaysScreen(viewModel, state, onOpenReminders = birthdayReminders?.let {
+                { viewModel.openSecondary(SecondaryDestination.BIRTHDAY_REMINDERS) }
+            })
+        }
+        return
+    }
     if (destination == SecondaryDestination.ABOUT || destination == SecondaryDestination.USAGE) {
         key(destination) { InformationScreen(usage = destination == SecondaryDestination.USAGE) }
         return
@@ -3012,15 +3030,20 @@ private fun SecondaryScreen(
                         onSelect = onThemeModeChange,
                     )
                 }
-                item {
-                    SettingsDropdown(
-                        label = stringResource(R.string.settings_language),
-                        selectedLabel = languageLabel(language),
-                        options = AppLanguage.entries.map { option -> option to languageLabel(option) },
-                        onSelect = onLanguageChange,
-                    )
+                    item {
+                        SettingsDropdown(
+                            label = stringResource(R.string.settings_language),
+                            selectedLabel = languageLabel(language),
+                            options = AppLanguage.entries.map { option -> option to languageLabel(option) },
+                            onSelect = onLanguageChange,
+                        )
+                    }
+                    item {
+                        BirthdayReminderSettingsEntry(onOpen = {
+                            viewModel.openSecondary(SecondaryDestination.BIRTHDAY_REMINDERS)
+                        })
+                    }
                 }
-            }
             SecondaryDestination.DIAGNOSTICS -> item { DiagnosticSettings(state) }
             SecondaryDestination.ACTIONS -> {
                 val issues = currentSyncIssues(state, conflicts)
@@ -3033,6 +3056,7 @@ private fun SecondaryScreen(
                     SyncIssueCard(issue, state, viewModel, onReauthenticate)
                 }
             }
+            SecondaryDestination.BIRTHDAY_REMINDERS, SecondaryDestination.BIRTHDAYS,
             SecondaryDestination.ABOUT, SecondaryDestination.USAGE -> Unit
         }
         item { Spacer(Modifier.height(12.dp)) }

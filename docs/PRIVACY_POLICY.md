@@ -38,8 +38,9 @@ processes the following data to provide that functionality:
   and their metadata is removed before use. The app does not request access to
   your entire photo library or use the camera.
 - **App preferences and operational state:** language, appearance, permission
-  state, synchronization progress, pending edits and errors. These support the
-  interface and reliable synchronization, including recovery after interruption.
+  state, birthday reminder rules, synchronization progress, pending edits and
+  errors. These support the interface and reliable synchronization, including
+  recovery after interruption.
 
 Synchronization can run in the background while you are not using the app,
 subject to your Android synchronization settings, connectivity and battery
@@ -55,9 +56,16 @@ You can revoke permissions in Android settings.
 
 Internet and network-state access support authentication and synchronization.
 Synchronization-settings access supports the Android contact sync adapter.
-Optional notification permission enables synchronization alerts; alerts do not
-include contact values or account details. Denying notifications does not stop
-synchronization.
+Optional notification permission enables synchronization alerts and birthday
+reminders. Synchronization alerts do not include contact values or account
+details. A birthday reminder that you added yourself names the contacts whose
+birthday is due while the device is unlocked; on a locked device it only says
+that a birthday is due. Denying notifications does not stop synchronization.
+
+"Alarms & reminders" access lets birthday reminders fire at the time you
+chose; without it they may arrive late. The boot-completed broadcast re-arms
+the reminder alarm after a restart. Your reminder rules are stored on this
+device only and are not backed up.
 
 Contako does not request location, microphone, call-log or SMS-reading permissions.
 Opening a dialer, messaging app or email app from a contact passes the selected

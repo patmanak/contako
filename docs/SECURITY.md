@@ -56,6 +56,12 @@ Missing evidence MUST NOT be interpreted as an empty partition.
 - Reports are generated and exported only on request; nothing is sent
   automatically. Users can clear local history separately from dismissing the
   displayed report. Neither action deletes documents already exported elsewhere.
+- Birthday reminders are opt-in. Their rules and delivery bookkeeping live in
+  app-private, backup-excluded preferences. Contact names appear only in the
+  notification on an unlocked device; its lock-screen version is generic.
+  Neither contact values nor reminder targets enter logs, the journal or
+  diagnostics. The reminder receiver is not exported and acts only on Android
+  broadcasts and its own alarm.
 - Release builds MUST be non-debuggable, minified and free of payload logging.
 
 ## Authentication and verification
