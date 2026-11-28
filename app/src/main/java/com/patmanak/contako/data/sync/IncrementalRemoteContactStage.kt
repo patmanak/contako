@@ -442,7 +442,15 @@ internal class IncrementalRemoteContactStage(
                 return RemoteContactStageResult.LocalPersistenceFailure
             }
             durableHydrations += receipt.hydrated
-            obligations?.resolved(account, receipt.hydrated + receipt.deletionsReconciled)
+            try {
+                obligations?.resolved(account, receipt.hydrated + receipt.deletionsReconciled)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                observe(RemoteImportPhase.LOCAL_COMMIT_FAILED)
+                observeFailure(error)
+                return RemoteContactStageResult.LocalPersistenceFailure
+            }
             durableLabels += receipt.labelsReconciled
             durableDeletions += receipt.deletionsReconciled
             batchObserver.afterDurableBatch(receipt.hydrated.size, labels.size, deletions.size)

@@ -4,6 +4,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import androidx.room.withTransaction
 import com.patmanak.contako.data.gateway.AccountScope
@@ -43,8 +44,13 @@ internal interface RemoteHydrationObligationDao {
     @Query("SELECT * FROM remote_hydration_obligations WHERE account_id = :accountId ORDER BY remote_contact_id")
     fun observe(accountId: String): Flow<List<RemoteHydrationObligationEntity>>
     @Upsert suspend fun upsert(value: RemoteHydrationObligationEntity)
+    @Transaction
+    suspend fun delete(accountId: String, ids: Set<String>) {
+        // One additional binding is reserved for the owner on every statement.
+        ids.asSequence().chunked(500).forEach { deleteChunk(accountId, it) }
+    }
     @Query("DELETE FROM remote_hydration_obligations WHERE account_id = :accountId AND remote_contact_id IN (:ids)")
-    suspend fun delete(accountId: String, ids: Set<String>)
+    suspend fun deleteChunk(accountId: String, ids: List<String>)
     @Query("""UPDATE remote_hydration_obligations
         SET ignored_baseline_version = baseline_version, generation = :nextGeneration
         WHERE account_id=:accountId AND remote_contact_id=:remoteId AND generation=:generation

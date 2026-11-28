@@ -147,8 +147,26 @@ internal interface ContactDao {
 
 @Dao
 internal interface ContactPayloadDao {
-    @Query("SELECT * FROM contact_payloads WHERE owner_key = :ownerKey")
-    suspend fun get(ownerKey: String): ContactPayloadEntity?
+    @Transaction
+    suspend fun get(ownerKey: String): ContactPayloadEntity? {
+        val prefixes = prefixes(ownerKey) ?: return null
+        val raw = readPayloadText(prefixes.rawSize, prefixes.rawPrefix) { start, count ->
+            rawSlice(ownerKey, start, count)
+        }
+        val baseline = prefixes.baselineSize?.let { size ->
+            readPayloadText(size, prefixes.baselinePrefix) { start, count -> baselineSlice(ownerKey, start, count) }
+        }
+        return ContactPayloadEntity(ownerKey, raw, baseline)
+    }
+
+    @Query(CONTACT_PAYLOAD_PREFIXES)
+    suspend fun prefixes(ownerKey: String): ContactPayloadPrefixes?
+
+    @Query(RAW_PROPERTIES_SLICE)
+    suspend fun rawSlice(ownerKey: String, start: Int, count: Int): ByteArray
+
+    @Query(REMOTE_BASELINE_SLICE)
+    suspend fun baselineSlice(ownerKey: String, start: Int, count: Int): ByteArray
 
     @Upsert
     suspend fun upsert(payload: ContactPayloadEntity)

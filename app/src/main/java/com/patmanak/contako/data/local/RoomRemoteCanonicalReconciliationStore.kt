@@ -211,10 +211,10 @@ internal class RoomRemoteCanonicalReconciliationStore(
     private suspend fun reconcileRemoteDeletion(account: AccountScope, remoteId: RemoteContactId) {
         val stored = database.contactDao().getByRemoteContactId(account.value, remoteId.value) ?: return
         val local = stored.toDomain()
-        val outbox = local.pendingMutationRevision?.let {
-            database.outboxDao().get(account.value, AggregateType.CONTACT.name, local.id)
-        }
-        if (outbox != null && outbox.revision == local.pendingMutationRevision) {
+        val outbox = database.outboxDao().get(account.value, AggregateType.CONTACT.name, local.id)
+        checkLocalReconciliationInvariant(outbox?.revision == local.pendingMutationRevision &&
+            (outbox == null || outbox.revision == local.revision), LocalReconciliationInvariant.INTENT_REVISION)
+        if (outbox != null) {
             if (outbox.operation == MutationOperation.DELETE.name) {
                 database.contactConflictDao().delete(account.value, local.id)
                 database.contactDao().upsert(
@@ -236,13 +236,19 @@ internal class RoomRemoteCanonicalReconciliationStore(
                     com.patmanak.contako.domain.sync.ContactSyncEvidenceKind.CONFIRMED_ABSENCE)
                 return
             }
-            database.contactConflictDao().get(account.value, local.id)?.let {
+            database.contactConflictDao().get(account.value, local.id)?.takeIf { !it.remoteDeleted || it.choice != null }?.let {
                 database.contactConflictDao().upsert(it.copy(choice = null, remoteDeleted = true,
                     generation = java.util.UUID.randomUUID().toString()))
             }
-            blockConflict(local, outbox, "REMOTE_DELETION_RECOVERY_REQUIRED")
+            val reason = RoomDeletionRecoveryStore.REQUIRED
+            if (local.conflictState != reason || outbox.blockedReason != reason ||
+                outbox.state != DurableMutationState.ACTION_REQUIRED.name || outbox.errorCategory != "CONFLICT") {
+                blockConflict(local, outbox, reason)
+            }
             return
         }
+        // Canonical absence may have committed before obligation cleanup or cursor acknowledgement.
+        if (local.isDeleted) return
         val overlays = RoomContactUploadOverlays(database)
         if (overlays.has(account.value, local.id)) {
             // Withheld input remains durable user intent even after its wire projection was acknowledged.

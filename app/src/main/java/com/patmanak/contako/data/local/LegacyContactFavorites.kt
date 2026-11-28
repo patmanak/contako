@@ -53,17 +53,14 @@ internal fun migratePreservedContactFavorites(db: SupportSQLiteDatabase) {
 }
 
 private fun readLegacyEnvelope(db: SupportSQLiteDatabase, ownerKey: String): PreservationEnvelope? {
-    // A photo can put a complete encoded envelope over Android's cursor window. Read the
-    // existing ASCII map in slices only for contacts with a candidate private property.
-    val chunkSize = 128 * 1024
-    val encoded = buildString {
-        do {
-            val chunk = db.query(
-                "SELECT substr(raw_properties_encoding, ?, ?) FROM contact_payloads WHERE owner_key = ?",
-                arrayOf(length + 1, chunkSize, ownerKey),
-            ).use { if (it.moveToFirst()) it.getString(0) else return null }
-            append(chunk)
-        } while (chunk.length == chunkSize)
+    val encoded = db.query(CONTACT_PAYLOAD_PREFIXES, arrayOf(ownerKey)).use { header ->
+        if (!header.moveToFirst()) return null
+        readPayloadText(header.getInt(0), header.getBlob(1)) { start, count ->
+            db.query(RAW_PROPERTIES_SLICE, arrayOf(start, count, ownerKey)).use { part ->
+                check(part.moveToFirst())
+                part.getBlob(0)
+            }
+        }
     }
     return try {
         PreservationEnvelope(StringMapCodec.decode(encoded))

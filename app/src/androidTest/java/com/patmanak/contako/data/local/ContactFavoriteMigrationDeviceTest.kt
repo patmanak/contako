@@ -6,6 +6,15 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.patmanak.contako.data.gateway.AccountScope
+import com.patmanak.contako.data.gateway.ContactMutation
+import com.patmanak.contako.data.gateway.GatewayOutcome
+import com.patmanak.contako.data.proton.ProtonContactVCardCodec
+import com.patmanak.contako.data.proton.unfoldBoundedVCard
+import com.patmanak.contako.data.sync.MutationPreparation
+import com.patmanak.contako.data.sync.RoomBackedMutationPreparationGateway
+import com.patmanak.contako.data.sync.RoomBackedMutationUploadGateway
+import com.patmanak.contako.domain.model.CanonicalContact
 import com.patmanak.contako.domain.repository.SaveResult
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -25,21 +34,25 @@ class ContactFavoriteMigrationDeviceTest {
             "item.X-CONTAKO-FAVORITE:1\r\nX-CONTAKO-FAVORITE;TYPE=home:1\r\nEND:VCARD"
         val reordered = signedPrivate.replace("X-CONTAKO-FAVORITE:1\r\nitem.X-CONTAKO-FAVORITE:1",
             "item.X-CONTAKO-FAVORITE:1\r\nX-CONTAKO-FAVORITE:1")
-        // The stored map exceeds the platform cursor window, including independent private data.
-        val envelope = StringMapCodec.encode(mapOf("proton-card-3-1" to reordered,
-            "pending-value-source/proton-card-3-1" to signedPrivate,
-            "proton-card-2-0" to "A".repeat(2 * 1024 * 1024)))
+        val value = "a".repeat(4096)
+        val opaqueLines = (0 until 512).map { "X-MIGRATION-$it:$value" }
+        val publicCard = (listOf("BEGIN:VCARD", "VERSION:4.0", "X-CONTAKO-FAVORITE:1", "FN:Fixture") +
+            opaqueLines + "END:VCARD").joinToString("\r\n")
+        val rawProperties = mapOf("proton-card-3-1" to reordered,
+            "pending-value-source/proton-card-3-1" to signedPrivate, "proton-card-2-0" to publicCard)
+        val envelope = StringMapCodec.encode(rawProperties)
+        val baseline = "BEGIN:VCARD\r\nVERSION:4.0\r\nX-LEGACY:Straße\r\nEND:VCARD"
         try {
             migrations.createDatabase(name, 29).use { old ->
-                seedContact(old, "account-a", envelope)
+                seedContact(old, "account-a", envelope, baseline)
                 seedContact(old, "account-b", null)
                 old.execSQL("INSERT INTO outbox_mutations(account_id,aggregate_type,aggregate_id,operation,revision," +
                     "created_at_epoch_millis,updated_at_epoch_millis,attempt_count,next_attempt_at_epoch_millis," +
                     "idempotency_key,state,requires_reconciliation,device_elapsed_realtime_millis,clock_jump_detected) " +
-                    "VALUES ('account-a','CONTACT','same-id','UPDATE',7,1,2,3,4,'fixture-key','PENDING',1,5,0)")
+                    "VALUES ('account-a','CONTACT','same-id','UPSERT',7,1,2,3,4,'fixture-key','PENDING',1,5,0)")
             }
             migrations.runMigrationsAndValidate(name, 30, true, ContakoDatabase.MIGRATION_29_30).close()
-            val db = ContakoDatabase.create(context, name)
+            var db = ContakoDatabase.create(context, name)
             try {
                 val a = db.contactDao().get("account-a", "same-id")!!
                 assertTrue(a.toDomain().isFavorite)
@@ -59,20 +72,66 @@ class ContactFavoriteMigrationDeviceTest {
                 }
                 db.openHelper.readableDatabase.query("PRAGMA foreign_key_check").use { assertFalse(it.moveToFirst()) }
                 val repo = RoomContactRepository(db)
-                val edit = repo.getContact("account-b", "same-id")!!.copy(isFavorite = true)
-                val saved = repo.saveContact(edit)
-                assertTrue("Save rejected: ${(saved as? SaveResult.Rejected)?.issues}", saved is SaveResult.Saved)
-                assertTrue(repo.getContact("account-b", "same-id")!!.isFavorite)
-                assertEquals(8L, db.outboxDao().get("account-b", "CONTACT", "same-id")!!.revision)
+                val original = repo.getContact("account-a", "same-id")!!
+                assertTrue(rawProperties == original.preservationEnvelope?.rawProperties)
+                val saved = repo.saveContact(original.copy(displayName = "Edited fixture", preservationEnvelope = null))
+                assertTrue(saved is SaveResult.Saved)
+                db.close()
+                db = ContakoDatabase.create(context, name)
+                val stored = db.contactPayloadDao().get(ownerKey("account-a", "same-id"))!!
+                assertTrue("Encoded bytes changed", envelope == stored.rawPropertiesEncoding)
+                assertEquals(baseline, stored.remoteBaseline)
+                val account = AccountScope("account-a")
+                val execution = RoomMutationExecutionStore(db)
+                val now = System.currentTimeMillis()
+                val command = execution.eligible(account.value, now, 1).single()
+                assertEquals(8L, command.revision)
+                assertEquals(command.revision, db.contactDao().getEntity(account.value, "same-id")?.pendingMutationRevision)
+                val remote = FakeRemoteMutations().apply { seedVerifiedContact(original) }
+                assertTrue(execution.claim(command, now))
+                val prepared = RoomBackedMutationPreparationGateway(account, db, remote, remote).prepare(command)
+                assertEquals(MutationPreparation.UploadAllowed, (prepared as GatewayOutcome.Success).value)
+                assertTrue(RoomBackedMutationUploadGateway(account, db, remote, remote, remote, remote)
+                    .upload(command) is GatewayOutcome.Success)
+                val sent = (remote.contactMutations.single() as ContactMutation.Update).contact
+                assertTrue(rawProperties == sent.preservationEnvelope?.rawProperties)
+                assertEquals(baseline, sent.preservationEnvelope?.remoteBaseline)
+                assertEquals("Edited fixture", sent.displayName)
+                val encoded = ProtonContactVCardCodec().encode(sent)
+                assertTrue(opaqueLines == unfoldBoundedVCard(encoded.signed).lines.filter { it.startsWith("X-MIGRATION-") })
+                assertTrue("X-LEGACY:Straße" in unfoldBoundedVCard(encoded.encryptedPrivate).lines)
+                assertEquals(b.contact, db.contactDao().getEntity("account-b", "same-id"))
+                assertNull(db.outboxDao().get("account-b", "CONTACT", "same-id"))
             } finally { db.close() }
         } finally { context.deleteDatabase(name) }
     }
 
-    private fun seedContact(db: SupportSQLiteDatabase, account: String, envelope: String?) {
+    @Test fun legacyBaselinePreservesSplitUtf8EmbeddedNulEmptyAndNull() = runBlocking {
+        val name = "payload-baseline-bytes.db"
+        val db = ContakoDatabase.create(context, name)
+        try {
+            val contact = CanonicalContact("byte-owner", "fixture", displayName = "Synthetic")
+            val owner = ownerKey(contact.accountId, contact.id)
+            db.contactDao().upsert(contact.toEntity())
+            val dao = db.contactPayloadDao()
+            assertNull(dao.get(owner))
+            val splitUtf8 = "a".repeat(128 * 1024 - 1) + "🌱\u0000é" + "b".repeat(128 * 1024)
+            for (baseline in listOf(splitUtf8, "", null)) {
+                val payload = ContactPayloadEntity(owner, "", baseline)
+                dao.upsert(payload)
+                assertTrue(payload == dao.get(owner))
+            }
+        } finally {
+            db.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    private fun seedContact(db: SupportSQLiteDatabase, account: String, envelope: String?, baseline: String? = null) {
         val owner = ownerKey(account, "same-id")
         db.execSQL("INSERT INTO contacts(account_id,id,owner_key,first_name,last_name,display_name,sort_name," +
-            "revision,updated_at_epoch_millis,remote_contact_id,action_required_reasons,pending_mutation_revision,is_deleted) " +
-            "VALUES (?,'same-id',?,'','','Fixture','Fixture',7,1,'remote','',?,0)",
+            "revision,updated_at_epoch_millis,remote_contact_id,remote_version,action_required_reasons,pending_mutation_revision,is_deleted) " +
+            "VALUES (?,'same-id',?,'','','Fixture','Fixture',7,1,'remote','version-7','',?,0)",
             arrayOf(account, owner, if (envelope == null) null else 7L))
         listOf("private" to "proton-card-3-1#line=2", "public" to "proton-card-2-0#line=2",
             "grouped" to "proton-card-3-1#line=3", "parameter" to "proton-card-3-1#line=4").forEachIndexed { position, (id, line) ->
@@ -82,6 +141,7 @@ class ContactFavoriteMigrationDeviceTest {
                 arrayOf(account, owner, id, position, "$line#value=0"))
         }
         if (envelope != null)
-            db.execSQL("INSERT INTO contact_payloads(owner_key,raw_properties_encoding) VALUES (?,?)", arrayOf(owner, envelope))
+            db.execSQL("INSERT INTO contact_payloads(owner_key,raw_properties_encoding,remote_baseline) VALUES (?,?,?)",
+                arrayOf(owner, envelope, baseline))
     }
 }
