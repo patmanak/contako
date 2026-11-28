@@ -9,6 +9,6 @@
     <string name="duplicates_merge">Confirmar combinação</string>
     <string name="duplicates_included">Incluído</string>
     <string name="duplicates_verifying">Combinação em curso</string>
-    <string name="duplicates_review">Os dados foram alterados ou não foi possível verificá-los. Ambos os contactos foram mantidos.</string>
+    <string name="duplicates_review">Verifique os contactos antes de tentar combiná-los novamente.</string>
     <string name="duplicates_keep_both">Manter ambos os contactos</string>
 </resources>

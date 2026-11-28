@@ -21,6 +21,7 @@ internal fun duplicateCandidates(contacts: List<CanonicalContact>): List<Duplica
 }
 
 /** Only Room can construct an actionable preview. Confirm rechecks both original records and their edges. */
+@ConsistentCopyVisibility
 data class DuplicateMergePreview internal constructor(
     val survivor: CanonicalContact,
     val other: CanonicalContact,

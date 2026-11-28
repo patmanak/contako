@@ -1,5 +1,28 @@
 # Functional test plan
 
+## vCard files, sharing, duplicate contacts and launcher shortcuts
+
+- Import a multi-card UTF-8 file containing accents, folded lines and repeated
+  fields. Compare the preview with Room before confirmation. Cancel, reopen,
+  confirm only selected entries, then compare fresh Room, Proton and owned
+  Android records. A malformed last card MUST leave the whole book unchanged.
+  A duplicate added between preview and confirmation MUST be skipped unless
+  the user explicitly selected a flagged duplicate in that preview.
+- Export all contacts while a directory filter is active, then export a subset.
+  Reopen the documents and compare their names, field occurrences, labels and
+  portable extensions. A shared file and the decoded QR MUST contain only the
+  chosen fields. Exercise a QR over capacity and read-only URI access to the
+  shared file. Sign out and confirm that an old URI cannot open a new file.
+- Match synthetic cards by name, email or phone. Inspect every field and the
+  email-specific groups before confirming a merge. Change a source after its
+  preview, interrupt after the survivor upload, and simulate a lost reply.
+  The other card MUST survive until the survivor and its assignments are
+  verified. A conflicting edit MUST preserve both. Reopen Room between steps.
+- From a launcher shortcut open the exact favorite across a cold and warm
+  start. Rename, unstar and delete the contact. Switch accounts and tap an old
+  pinned shortcut. It MUST NOT expose the old record or a different contact.
+  Open another shortcut with an unsaved editor and exercise keep/discard.
+
 ## Favorites across peers
 
 Star a synthetic contact in Contako, then reopen it and apply the Favorites

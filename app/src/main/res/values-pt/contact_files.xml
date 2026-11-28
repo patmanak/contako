@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contact_tools">Ferramentas de contactos</string>
+    <string name="contact_files_title">Ficheiros vCard</string>
+    <string name="contact_files_import">Importar .vcf</string>
+    <string name="contact_files_export">Exportar .vcf</string>
+    <string name="contact_files_confirm_import">Importar (%1$d)</string>
+    <string name="contact_files_confirm_export">Exportar (%1$d)</string>
+    <string name="contact_files_imported">Importados: %1$d · Ignorados: %2$d</string>
+    <string name="contact_files_exported">Exportados: %1$d</string>
+    <string name="contact_files_failed">Não foi possível ler ou gravar o ficheiro vCard.</string>
+    <string name="contact_files_select_all">Selecionar tudo</string>
+    <string name="contact_files_deselect_all">Limpar seleção</string>
+    <string name="contact_files_possible_duplicate">Possível duplicado</string>
+    <string name="contact_tools_changed">Não foi possível unir os contactos. Verifique-os novamente.</string>
+</resources>

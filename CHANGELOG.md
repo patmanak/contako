@@ -4,6 +4,15 @@ Features and improvements by version.
 
 ## Unreleased
 
+- Import vCard files with a duplicate preview, export a selection or the whole
+  address book, and share selected fields as a vCard or an offline QR code.
+- Review and merge possible duplicates. Open favorite contacts directly from
+  the Android launcher's shortcut menu.
+- Preserve independent field edits from Android, read large preserved cards,
+  resume bulk deletions, and keep refused deletes from delaying unrelated changes.
+- Reduce group lookup work during Android synchronization and recover shared
+  session refreshes when a caller is cancelled.
+
 - Mark a contact as a favorite in the editor or in Android Contacts. Find starred
   contacts in the directory filter and keep favorites across Contako devices.
 - Recover interrupted contact and group changes without duplicating a contact,

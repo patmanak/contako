@@ -9,6 +9,6 @@
     <string name="duplicates_merge">Potwierdź połączenie</string>
     <string name="duplicates_included">Uwzględniono</string>
     <string name="duplicates_verifying">Łączenie kontaktów</string>
-    <string name="duplicates_review">Dane uległy zmianie lub nie udało się ich zweryfikować. Zachowano oba kontakty.</string>
+    <string name="duplicates_review">Sprawdź kontakty przed ponowną próbą połączenia.</string>
     <string name="duplicates_keep_both">Zachowaj oba kontakty</string>
 </resources>

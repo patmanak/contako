@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contact_tools">Narzędzia kontaktów</string>
+    <string name="contact_files_title">Pliki vCard</string>
+    <string name="contact_files_import">Importuj plik .vcf</string>
+    <string name="contact_files_export">Eksportuj jako .vcf</string>
+    <string name="contact_files_confirm_import">Importuj (%1$d)</string>
+    <string name="contact_files_confirm_export">Eksportuj (%1$d)</string>
+    <string name="contact_files_imported">Zaimportowano: %1$d · Pominięto: %2$d</string>
+    <string name="contact_files_exported">Wyeksportowano: %1$d</string>
+    <string name="contact_files_failed">Nie można odczytać lub zapisać pliku vCard.</string>
+    <string name="contact_files_select_all">Zaznacz wszystko</string>
+    <string name="contact_files_deselect_all">Odznacz wszystko</string>
+    <string name="contact_files_possible_duplicate">Możliwy duplikat</string>
+    <string name="contact_tools_changed">Nie udało się scalić kontaktów. Sprawdź je ponownie.</string>
+</resources>

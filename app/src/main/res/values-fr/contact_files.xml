@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contact_tools">Outils du carnet</string>
+    <string name="contact_files_title">Fichiers vCard</string>
+    <string name="contact_files_import">Importer un .vcf</string>
+    <string name="contact_files_export">Exporter en .vcf</string>
+    <string name="contact_files_confirm_import">Importer (%1$d)</string>
+    <string name="contact_files_confirm_export">Exporter (%1$d)</string>
+    <string name="contact_files_imported">Importés : %1$d · Ignorés : %2$d</string>
+    <string name="contact_files_exported">Exportés : %1$d</string>
+    <string name="contact_files_failed">Impossible de lire ou d’écrire le fichier vCard.</string>
+    <string name="contact_files_select_all">Tout sélectionner</string>
+    <string name="contact_files_deselect_all">Tout désélectionner</string>
+    <string name="contact_files_possible_duplicate">Doublon possible</string>
+    <string name="contact_tools_changed">Fusion impossible. Vérifiez à nouveau les fiches.</string>
+</resources>

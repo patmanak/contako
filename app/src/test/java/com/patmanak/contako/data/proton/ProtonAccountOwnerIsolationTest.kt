@@ -331,7 +331,7 @@ class ProtonAccountOwnerIsolationTest {
             }
             val core = object : GateCCoreOperations by login {
                 override suspend fun secondFactor(sessionId: SessionId, code: String): ScopeInfo {
-                    val success = ScopeInfo(listOf("full"))
+                    val success = ScopeInfo(scopes = listOf("full"))
                     if (code == "accepted") return success
                     return TokenErrorHandler<Unit>(sessionId, coordinator, coordinator)
                         .invoke(backend, refusal, ApiManager.Call(0L) { success }).valueOrThrow
@@ -370,7 +370,7 @@ class ProtonAccountOwnerIsolationTest {
                         release.await()
                         if (failure != null) throw ApiException(failure)
                     }
-                    return ScopeInfo(listOf("full"))
+                    return ScopeInfo(scopes = listOf("full"))
                 }
             }
             val auth = ProtonCoreAuthenticationAdapter(SCOPE, core, coordinator)

@@ -9,6 +9,6 @@
     <string name="duplicates_merge">Conferma unione</string>
     <string name="duplicates_included">Incluso</string>
     <string name="duplicates_verifying">Unione in corso</string>
-    <string name="duplicates_review">I dati sono cambiati o è stato impossibile verificarli. Entrambi i contatti sono stati conservati.</string>
+    <string name="duplicates_review">Verifica i contatti prima di provare a unirli di nuovo.</string>
     <string name="duplicates_keep_both">Conserva entrambi i contatti</string>
 </resources>

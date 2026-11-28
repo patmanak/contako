@@ -5,6 +5,8 @@ import androidx.lifecycle.SavedStateHandle
 enum class RootDestination { CONTACTS, GROUPS, SYNC }
 
 enum class SecondaryDestination {
+    CONTACT_FILES,
+    DUPLICATES,
     SETTINGS,
     ACTIONS,
     DIAGNOSTICS,

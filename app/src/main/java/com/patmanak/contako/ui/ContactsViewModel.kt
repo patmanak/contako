@@ -202,6 +202,7 @@ class ContactsViewModel(
     private val searchDispatcher: CoroutineDispatcher = directoryDispatcher,
 ) : ViewModel() {
     private val accountGeneration = mutationAdmission.access.value.generation
+    internal val contactTools = ContactTools(accountId, accountGeneration, mutationAdmission, repository, onMutationCommitted)
     private fun acceptsMutation() = mutationAdmission.accepts(accountGeneration)
 
     private fun launchMutation(onRejected: () -> Unit = {}, action: suspend () -> Unit) {
@@ -438,6 +439,9 @@ class ContactsViewModel(
     private val showAccountMenu = MutableStateFlow(false)
     private val showUnsavedConfirmation = MutableStateFlow(false)
     private var pendingShortcut: String? = null
+    private var exportSelection: List<String>? = null
+    internal fun requestExport(ids: List<String>) { exportSelection = ids.takeIf { acceptsMutation() && it.isNotEmpty() } }
+    internal fun takeExportSelection(): List<String>? = exportSelection.also { exportSelection = null }?.takeIf { acceptsMutation() }
     private val showRepairConfirmation = MutableStateFlow(false)
     private val directoryFilter = MutableStateFlow(DirectoryFilter())
     private val directoryFilterDraft = MutableStateFlow(DirectoryFilter())
@@ -504,6 +508,10 @@ class ContactsViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    internal val toolDirectory = combine(directory, mutationAdmission.access) { prepared, _ ->
+        prepared.snapshot.contacts.takeIf { acceptsMutation() && !prepared.loading && !prepared.failed }
+    }
+
     private val searchIndex = combine(directory, navigation, mutationAdmission.access) { prepared, route, _ ->
         prepared.takeIf { acceptsMutation() && !it.loading && !it.failed &&
             it.snapshot.contacts.isNotEmpty() && route.current.query.isNotBlank() }
@@ -521,47 +529,41 @@ class ContactsViewModel(
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PreparedSearch())
 
-    val uiState: StateFlow<ContactsUiState> = combine(
-        directory,
-        allGroups,
-        repository.observePendingMutationCount(accountId),
-        navigation,
-        contactEditor,
-        groupEditor,
-        pendingContactDeletion,
-        pendingGroupDeletion,
-        showAccountMenu,
-        showUnsavedConfirmation,
-        syncRecoveryDataSource.observeStatus(accountId),
-        syncRecoveryDataSource.observeRepair(accountId),
-        showRepairConfirmation,
-        contactsPermissionBoundary.granted,
-        // A pass often completes in about a second, which is faster than a user can perceive. Hold
-        // the visible state briefly so a requested sync never looks like it did nothing; without
-        // this the indicator can appear and vanish between two frames.
-        syncRecoveryDataSource.observeActivity(accountId).holdVisible(MIN_ACTIVITY_VISIBLE_MILLIS),
-        contactsPermissionBoundary.action,
-        contactDeletionStatus,
-        groupDeletionStatus,
-        deniedGroups,
-        directoryFilter,
-        directoryFilterDraft,
-        showDirectoryFilters,
-        filterClock,
-        mutationAdmission.access,
-        searchIndex,
-    ) { values ->
-        val prepared = values[0] as PreparedDirectory
+    private data class DirectoryInputs(val directory: PreparedDirectory, val groups: List<ContactGroup>, val pending: Int,
+        val navigation: NavigationState, val search: PreparedSearch)
+    private data class Editors(val contact: ContactEditorState?, val group: GroupEditorState?, val confirmDiscard: Boolean)
+    private data class Deletions(val contact: CanonicalContact?, val group: ContactGroup?,
+        val contactStatus: DeletionStatus, val groupStatus: DeletionStatus)
+    private data class Filters(val active: DirectoryFilter, val draft: DirectoryFilter, val open: Boolean)
+    private data class SyncInputs(val dashboard: SyncDashboardSnapshot?, val repair: RepairProgress?,
+        val confirmRepair: Boolean, val activity: SyncActivity)
+    private data class Controls(val menuOpen: Boolean, val denied: Set<GroupOperation>,
+        val permission: ContactsPermissionAction, val granted: Boolean, val deletions: Deletions)
+
+    private val directoryInputs = combine(directory, allGroups, repository.observePendingMutationCount(accountId),
+        navigation, searchIndex, ::DirectoryInputs)
+    private val editors = combine(contactEditor, groupEditor, showUnsavedConfirmation, ::Editors)
+    private val deletionInputs = combine(pendingContactDeletion, pendingGroupDeletion, contactDeletionStatus,
+        groupDeletionStatus, ::Deletions)
+    private val filterInputs = combine(directoryFilter, directoryFilterDraft, showDirectoryFilters, filterClock,
+        mutationAdmission.access) { active, draft, open, _, _ -> Filters(active, draft, open) }
+    private val syncInputs = combine(syncRecoveryDataSource.observeStatus(accountId), syncRecoveryDataSource.observeRepair(accountId),
+        showRepairConfirmation, syncRecoveryDataSource.observeActivity(accountId).holdVisible(MIN_ACTIVITY_VISIBLE_MILLIS), ::SyncInputs)
+    private val controls = combine(showAccountMenu, deniedGroups, contactsPermissionBoundary.action,
+        contactsPermissionBoundary.granted, deletionInputs, ::Controls)
+
+    val uiState: StateFlow<ContactsUiState> = combine(directoryInputs, editors, filterInputs, syncInputs, controls) {
+            book, editorInputs, filters, sync, controls ->
+        val prepared = book.directory
         val contacts = if (acceptsMutation()) prepared.snapshot.contacts else emptyList()
-        @Suppress("UNCHECKED_CAST")
-        val groups = if (acceptsMutation()) (values[1] as List<ContactGroup>)
+        val groups = if (acceptsMutation()) book.groups
             .filter { it.accountId == accountId && !it.isDeleted } else emptyList()
-        val activeNavigation = values[3] as NavigationState
+        val activeNavigation = book.navigation
         val activeQuery = activeNavigation.current.query
         val search = ContactSearch.prepare(activeQuery)
         val detailOpen = activeNavigation.current.selectedId != null
-        val pendingCount = values[2] as Int
-        val publishedDashboard = values[10] as SyncDashboardSnapshot?
+        val pendingCount = book.pending
+        val publishedDashboard = sync.dashboard
         val dashboard = (publishedDashboard ?: SyncDashboardSnapshot(SyncDashboardState.CURRENT)).let {
             it.copy(
                 state = if (it.state == SyncDashboardState.CURRENT && pendingCount > 0) {
@@ -586,8 +588,8 @@ class ContactsViewModel(
         } else emptySet()
         val actionContacts = contacts.filter { it.actionRequiredReasons.isNotEmpty() || it.conflictState != null ||
             it.id in failedAndroidContactIds || it.id in dashboard.blockedMutationContactIds }
-        val criteria = if (acceptsMutation()) values[19] as DirectoryFilter else DirectoryFilter()
-        val preparedSearch = values[24] as PreparedSearch
+        val criteria = if (acceptsMutation()) filters.active else DirectoryFilter()
+        val preparedSearch = book.search
         val needsIndex = activeQuery.isNotBlank() && contacts.isNotEmpty()
         // A late result from another snapshot/account cannot satisfy this query. Queries share
         // a query-independent index: matching below always uses the current navigation query.
@@ -606,7 +608,7 @@ class ContactsViewModel(
             ContactDirectoryPolicy.matches(it, criteria, prepared.snapshot.contentChanges[it.id], filterNow)
         }
         ContactsUiState(
-            deniedGroupOperations = values[18] as Set<GroupOperation>,
+            deniedGroupOperations = controls.denied,
             navigation = activeNavigation,
             query = activeQuery,
             contacts = if (detailOpen) contacts else searchedContacts,
@@ -614,8 +616,8 @@ class ContactsViewModel(
             selectedContact = contacts.firstOrNull { it.id == activeNavigation.current.selectedId &&
                 activeNavigation.destination == RootDestination.CONTACTS },
             directoryFilter = criteria,
-            directoryFilterDraft = if (acceptsMutation()) values[20] as DirectoryFilter else DirectoryFilter(),
-            showDirectoryFilters = acceptsMutation() && values[21] as Boolean,
+            directoryFilterDraft = if (acceptsMutation()) filters.draft else DirectoryFilter(),
+            showDirectoryFilters = acceptsMutation() && filters.open,
             directoryLoading = prepared.loading || searchPreparing,
             directoryReadFailed = prepared.failed || searchFailed,
             actionContacts = actionContacts,
@@ -625,28 +627,28 @@ class ContactsViewModel(
             pendingContacts = contacts.filter { it.pendingMutationRevision != null },
             androidPendingContacts = contacts.filter { it.id in dashboard.androidPendingContactIds },
             groups = if (detailOpen) groups else groups.filter { search.matchesGroupName(it.name) },
-            pendingMutationCount = values[2] as Int,
-            contactEditor = (values[4] as ContactEditorState?)?.let {
-                it.copy(assignmentsEnabled = it.recoveryDraft == null && GroupOperation.ASSIGN_EMAILS !in deniedGroups.value)
+            pendingMutationCount = book.pending,
+            contactEditor = editorInputs.contact?.let {
+                it.copy(assignmentsEnabled = it.recoveryDraft == null && GroupOperation.ASSIGN_EMAILS !in controls.denied)
             },
-            groupEditor = (values[5] as GroupEditorState?)?.let { editor -> editor.copy(
-                detailsEnabled = (if (editor.original == null) GroupOperation.CREATE else GroupOperation.UPDATE) !in deniedGroups.value,
-                membershipsEnabled = GroupOperation.ASSIGN_EMAILS !in deniedGroups.value,
+            groupEditor = editorInputs.group?.let { editor -> editor.copy(
+                detailsEnabled = (if (editor.original == null) GroupOperation.CREATE else GroupOperation.UPDATE) !in controls.denied,
+                membershipsEnabled = GroupOperation.ASSIGN_EMAILS !in controls.denied,
             ) },
-            pendingContactDeletion = values[6] as CanonicalContact?,
-            pendingGroupDeletion = values[7] as ContactGroup?,
-            showAccountMenu = values[8] as Boolean,
-            showUnsavedConfirmation = values[9] as Boolean,
+            pendingContactDeletion = controls.deletions.contact,
+            pendingGroupDeletion = controls.deletions.group,
+            showAccountMenu = controls.menuOpen,
+            showUnsavedConfirmation = editorInputs.confirmDiscard,
             // A global projection problem may be published as one issue even with several
             // affected contacts. Keep global/group issues, but never undercount the visible list.
             syncDashboard = dashboard.copy(actionRequiredCount = maxOf(dashboard.actionRequiredCount, actionContacts.size)),
-            repairProgress = values[11] as RepairProgress?,
-            showRepairConfirmation = values[12] as Boolean,
-            contactsPermissionGranted = values[13] as Boolean,
-            syncActivity = values[14] as SyncActivity,
-            contactsPermissionAction = values[15] as ContactsPermissionAction,
-            contactDeletionStatus = values[16] as DeletionStatus,
-            groupDeletionStatus = values[17] as DeletionStatus,
+            repairProgress = sync.repair,
+            showRepairConfirmation = sync.confirmRepair,
+            contactsPermissionGranted = controls.granted,
+            syncActivity = sync.activity,
+            contactsPermissionAction = controls.permission,
+            contactDeletionStatus = controls.deletions.contactStatus,
+            groupDeletionStatus = controls.deletions.groupStatus,
             totalContactCount = contacts.size,
             totalGroupCount = groups.size,
         )
@@ -673,6 +675,7 @@ class ContactsViewModel(
 
     private fun clearAccountDrafts() {
         pendingShortcut = null
+        exportSelection = null
         directoryFilter.value = DirectoryFilter()
         directoryFilterDraft.value = DirectoryFilter()
         showDirectoryFilters.value = false

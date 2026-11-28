@@ -7,6 +7,12 @@ repeatable checks. An unverified case MUST NOT be presented as passed.
 
 ## Contact synchronization
 
+Duplicate merges use separate Proton requests to verify, update and delete.
+Contako rechecks the survivor and source before requesting deletion. Proton
+cannot apply a version precondition to that deletion. An edit made on another
+client between the final read and the server's deletion can still race with it.
+Ambiguous email-group assignments or field provenance can prevent a merge.
+
 - Targeted recovery retains controlled engine, Room and provider-seam regression
   cases. Execution on a physical device and real Proton, including interrupted
   photo publication and delayed scheduling, requires separate qualification;

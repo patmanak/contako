@@ -9,6 +9,6 @@
     <string name="duplicates_merge">Samenvoegen bevestigen</string>
     <string name="duplicates_included">Inbegrepen</string>
     <string name="duplicates_verifying">Contacten worden samengevoegd</string>
-    <string name="duplicates_review">De gegevens zijn gewijzigd of konden niet worden gecontroleerd. Beide contacten zijn behouden.</string>
+    <string name="duplicates_review">Controleer de contacten voordat je ze opnieuw samenvoegt.</string>
     <string name="duplicates_keep_both">Beide contacten behouden</string>
 </resources>

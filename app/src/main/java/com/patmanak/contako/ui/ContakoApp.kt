@@ -287,6 +287,7 @@ fun ContakoApp(
                             }
                             if (directoryVisible && state.navigation.destination == RootDestination.CONTACTS) {
                                 DirectoryFilterAction(state.directoryFilter.isActive, viewModel::openDirectoryFilters)
+                                ContactToolsMenu(viewModel::openSecondary)
                             }
                             val selectedContact = state.navigation.current.selectedId
                                 ?.takeIf {
@@ -586,6 +587,8 @@ private fun AccountMenu(
 @Composable
 private fun ContactDetailAppBarActions(contact: CanonicalContact, viewModel: ContactsViewModel) {
     var expanded by remember(contact.id) { mutableStateOf(false) }
+    var share by remember(viewModel, contact.id) { mutableStateOf(false) }
+    if (share) ContactShareEntry(contact.id, viewModel.contactTools) { share = false }
     IconButton(onClick = { viewModel.editContact(contact) }) {
         Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.contact_edit_action))
     }
@@ -593,6 +596,8 @@ private fun ContactDetailAppBarActions(contact: CanonicalContact, viewModel: Con
         Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.contact_more_actions))
     }
     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenuItem(text = { Text(stringResource(R.string.contact_share_title)) },
+            onClick = { expanded = false; share = true })
         DropdownMenuItem(
             text = { Text(stringResource(R.string.contact_sync_title)) },
             onClick = { expanded = false; viewModel.openContactSyncDetail(contact.id) },
@@ -2288,6 +2293,8 @@ private val RootDestination.labelResource: Int
 
 private val SecondaryDestination.labelResource: Int
     get() = when (this) {
+        SecondaryDestination.CONTACT_FILES -> R.string.contact_files_title
+        SecondaryDestination.DUPLICATES -> R.string.duplicates_title
         SecondaryDestination.SETTINGS -> R.string.nav_settings
         SecondaryDestination.ACTIONS -> R.string.nav_actions
         SecondaryDestination.DIAGNOSTICS -> R.string.diagnostics_title
@@ -3009,6 +3016,14 @@ private fun SecondaryScreen(
         key(destination) { InformationScreen(usage = destination == SecondaryDestination.USAGE) }
         return
     }
+    if (destination == SecondaryDestination.CONTACT_FILES) {
+        ContactFilesScreen(viewModel)
+        return
+    }
+    if (destination == SecondaryDestination.DUPLICATES) {
+        DuplicateContactsEntry(viewModel)
+        return
+    }
     val conflicts by viewModel.conflicts.collectAsState()
     LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when (destination) {
@@ -3042,7 +3057,8 @@ private fun SecondaryScreen(
                     SyncIssueCard(issue, state, viewModel, onReauthenticate)
                 }
             }
-            SecondaryDestination.ABOUT, SecondaryDestination.USAGE -> Unit
+            SecondaryDestination.ABOUT, SecondaryDestination.USAGE,
+            SecondaryDestination.CONTACT_FILES, SecondaryDestination.DUPLICATES -> Unit
         }
         item { Spacer(Modifier.height(12.dp)) }
     }

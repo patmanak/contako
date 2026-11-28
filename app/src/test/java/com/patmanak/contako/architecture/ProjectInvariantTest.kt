@@ -254,7 +254,8 @@ class ProjectInvariantTest {
         assertTrue(coordinatorSource.contains("return refreshSingleFlight(session)"))
         assertTrue(coordinatorSource.contains("withLock(sessionId) { refreshSessionStrict(session) }"))
         assertTrue(coordinatorSource.contains("validateSessionIdentity(session, refreshed)"))
-        assertTrue(coordinatorSource.contains("cleanupRejectedSession(session)"))
+        assertTrue(coordinatorSource.contains("invalidateAndCleanupSession(session)"))
+        assertTrue(coordinatorSource.contains("flight.completeExceptionally(error)"))
         assertTrue(coordinatorSource.contains("actual.userId != expected.userId"))
         assertTrue(coordinatorSource.contains("valueOrThrow"))
     }
@@ -343,7 +344,7 @@ class ProjectInvariantTest {
         assertTrue(extractionRules.contains("<cloud-backup"))
         assertTrue(extractionRules.contains("<device-transfer>"))
 
-        assertTrue(databaseSource.contains("version = 30"))
+        assertTrue(databaseSource.contains("version = 32"))
         assertTrue(databaseSource.contains("exportSchema = true"))
         assertFalse(databaseSource.contains("fallbackToDestructiveMigration"))
         listOf(
@@ -376,6 +377,8 @@ class ProjectInvariantTest {
             "MIGRATION_27_28",
             "MIGRATION_28_29",
             "MIGRATION_29_30",
+            "MIGRATION_30_31",
+            "MIGRATION_31_32",
         )
             .forEach { migration -> assertTrue(databaseSource.contains(migration)) }
         assertTrue(schema.contains("\"version\": 16"))

@@ -6,6 +6,12 @@ product target; [known limitations](KNOWN_LIMITATIONS.md) describe current gaps.
 
 ## Features
 
+- Users can import and export vCard files, select fields to share via a file or
+  an offline QR code, and open favorite contacts from launcher shortcuts.
+- Duplicate suggestions MUST require an explicit preview and confirmation.
+  Before retiring a synchronized record, Contako MUST verify the survivor's
+  content and email group assignments against Proton.
+
 - First import MUST offer a dismissible overview and continued access to already
   committed contacts. Availability, remote verification and Android-copy work
   MUST remain distinct, including partial results and a confirmed empty account.
@@ -86,7 +92,7 @@ per group. Robustness qualification extends to 5,000 contacts and 200 groups.
 
 ## Exclusions
 
-Multi-account operation, manual vCard import/export, automatic duplicate merging,
+Multi-account operation, automatic duplicate merging,
 a separate biometric/PIN app lock, FIDO login, an email client and synchronization
 of unrelated address books are outside the target. Frequency/sort pickers,
 Android dynamic color and tablet-exclusive features are not requirements.

@@ -9,6 +9,6 @@
     <string name="duplicates_merge">Zusammenführen bestätigen</string>
     <string name="duplicates_included">Enthalten</string>
     <string name="duplicates_verifying">Kontakte werden zusammengeführt</string>
-    <string name="duplicates_review">Die Daten haben sich geändert oder konnten nicht überprüft werden. Beide Kontakte wurden beibehalten.</string>
+    <string name="duplicates_review">Prüfe die Kontakte, bevor du sie erneut zusammenführst.</string>
     <string name="duplicates_keep_both">Beide Kontakte behalten</string>
 </resources>

@@ -9,6 +9,6 @@
     <string name="duplicates_merge">Confirm merge</string>
     <string name="duplicates_included">Included</string>
     <string name="duplicates_verifying">Merge in progress</string>
-    <string name="duplicates_review">The data changed or could not be verified. Both contacts were kept.</string>
+    <string name="duplicates_review">Review these contacts before trying the merge again.</string>
     <string name="duplicates_keep_both">Keep both contacts</string>
 </resources>

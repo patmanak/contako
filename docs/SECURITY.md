@@ -19,6 +19,12 @@ Missing evidence MUST NOT be interpreted as an empty partition.
   database is deliberately not encrypted separately at application level.
 - Android backup is disabled and explicit rules exclude cloud, legacy full backup
   and device-to-device transfer.
+- Contact export writes a plain vCard to the destination selected by the user.
+  Import MUST treat file contents as untrusted and allocate fresh identities.
+  Contact sharing grants read access to one temporary vCard in the private
+  share cache. Unselected fields, source IDs and Proton messaging settings MUST
+  stay out of that file and the locally generated QR. The launcher can display
+  the name of a published favorite. Its shortcut uses an opaque, owner-bound token.
 - The canonical contact database MUST fail closed on detected SQLite corruption.
   Its open-helper callback MUST NOT delete and recreate the database; pending
   local intent remains on disk for recovery. This protection does not repair

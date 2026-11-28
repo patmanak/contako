@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contact_tools">Contact tools</string>
+    <string name="contact_files_title">vCard files</string>
+    <string name="contact_files_import">Import .vcf</string>
+    <string name="contact_files_export">Export .vcf</string>
+    <string name="contact_files_confirm_import">Import (%1$d)</string>
+    <string name="contact_files_confirm_export">Export (%1$d)</string>
+    <string name="contact_files_imported">Imported: %1$d · Skipped: %2$d</string>
+    <string name="contact_files_exported">Exported: %1$d</string>
+    <string name="contact_files_failed">Couldn’t read or write the vCard file.</string>
+    <string name="contact_files_select_all">Select all</string>
+    <string name="contact_files_deselect_all">Deselect all</string>
+    <string name="contact_files_possible_duplicate">Possible duplicate</string>
+    <string name="contact_tools_changed">Couldn’t complete this merge. Review the contacts again.</string>
+</resources>

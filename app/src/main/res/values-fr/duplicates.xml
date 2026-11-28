@@ -9,6 +9,6 @@
     <string name="duplicates_merge">Confirmer la fusion</string>
     <string name="duplicates_included">Inclus</string>
     <string name="duplicates_verifying">Fusion en cours</string>
-    <string name="duplicates_review">Les données ont changé ou leur vérification a échoué. Les deux fiches ont été conservées.</string>
+    <string name="duplicates_review">Vérifiez les fiches avant de relancer la fusion.</string>
     <string name="duplicates_keep_both">Conserver les deux fiches</string>
 </resources>

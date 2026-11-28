@@ -27,6 +27,8 @@ Screenshots show the application interface with fictional contacts.
   a configurable number of days, or hide alias-only contacts, without restricting
   synchronization work.
 - Create, edit and delete contacts, including repeated fields and contact images.
+- Import and export vCards, share selected contact fields as a file or QR code,
+  review possible duplicates and open favorites from Android launcher shortcuts.
 - Manage Proton groups and assign them to individual email addresses.
 - Use compatible system contact applications to edit the Contako contact account.
 - Synchronize local changes automatically, inspect pending work and request repair.
