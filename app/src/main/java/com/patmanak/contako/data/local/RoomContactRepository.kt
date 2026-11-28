@@ -1,5 +1,11 @@
 package com.patmanak.contako.data.local
 
+import com.patmanak.contako.domain.transfer.ContactImportItem
+import com.patmanak.contako.domain.transfer.ContactImportResult
+import com.patmanak.contako.domain.transfer.contactMatchKeys
+import com.patmanak.contako.domain.transfer.contactNameMatchKey
+import com.patmanak.contako.domain.transfer.contactValueMatchKey
+
 import androidx.room.withTransaction
 import com.patmanak.contako.data.android.mapping.AndroidGroupProjectionPolicy
 import com.patmanak.contako.domain.model.CanonicalContact
@@ -123,6 +129,32 @@ internal class RoomContactRepository(
                 )
             }
         }
+
+    override suspend fun importContacts(
+        accountId: String, selected: List<ContactImportItem>,
+    ): ContactImportResult = withContext(ioDispatcher) {
+        database.withTransaction {
+            val dao = database.contactDao()
+            val seen = buildSet {
+                for (row in dao.getImportMatchFields(accountId)) {
+                    contactNameMatchKey(row.displayName)?.let(::add)
+                    contactNameMatchKey(row.fullName)?.let(::add)
+                    contactValueMatchKey(row.kind, row.value)?.let(::add)
+                }
+            }.toMutableSet()
+            var imported = 0
+            for ((draft, allowDuplicate) in selected) {
+                require(draft.accountId == accountId && draft.id.isNotBlank() && draft.remoteContactId == null &&
+                    draft.remoteVCardUid == null && draft.remoteVersion == null && draft.revision == 0L && !draft.isDeleted)
+                val keys = contactMatchKeys(draft)
+                if (dao.getEntity(accountId, draft.id) != null || !allowDuplicate && keys.any(seen::contains)) continue
+                check(applyContactDeltaInCurrentTransaction(null, draft) is RoomCanonicalContactMutationResult.Applied)
+                seen += keys
+                imported++
+            }
+            ContactImportResult(imported, selected.size - imported)
+        }
+    }
 
     override suspend fun saveContact(contact: CanonicalContact): SaveResult<CanonicalContact> =
         withContext(ioDispatcher) {
@@ -381,6 +413,7 @@ internal class RoomContactRepository(
         expectedCanonicalRevision: Long?,
         accountId: String,
         contactId: String,
+        retainMergeSource: Boolean = false,
     ): RoomCanonicalContactMutationResult {
         check(database.inTransaction()) { "A caller-owned Room transaction is required" }
         val dao = database.contactDao()
@@ -416,7 +449,7 @@ internal class RoomContactRepository(
         // baseline. Keep the durable delete pending until fresh absence or ack.
         database.contactConflictDao().delete(accountId, contactId)
         checkpoint(LocalMutationCheckpoint.CONTACT_DELETE_AFTER_AGGREGATE)
-        dao.deleteValues(accountId, contactId)
+        if (!retainMergeSource) dao.deleteValues(accountId, contactId)
         RoomContactUploadOverlays(database).clear(accountId, contactId)
         checkpoint(LocalMutationCheckpoint.CONTACT_DELETE_AFTER_VALUES)
         checkpoint(LocalMutationCheckpoint.CONTACT_DELETE_BEFORE_OUTBOX)
@@ -432,7 +465,7 @@ internal class RoomContactRepository(
         )
         enqueueAssignmentChanges(
             accountId = accountId,
-            groupIds = affectedGroupIds,
+            groupIds = if (retainMergeSource) emptyList() else affectedGroupIds,
             now = now,
             checkpoints = AssignmentMutationCheckpoints(
                 beforeGroup = LocalMutationCheckpoint.CONTACT_DELETE_ASSIGNMENT_BEFORE_GROUP,

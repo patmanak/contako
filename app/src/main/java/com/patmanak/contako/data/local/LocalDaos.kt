@@ -44,6 +44,15 @@ internal data class BlockedSyncItemRecord(
 
 @Dao
 internal interface ContactDao {
+    @Query("""
+        SELECT c.display_name AS displayName, trim(c.first_name || ' ' || c.last_name) AS fullName,
+               v.kind, v.value
+        FROM contacts c LEFT JOIN contact_values v ON v.account_id=c.account_id AND v.contact_id=c.id
+             AND v.kind IN ('EMAIL','PHONE')
+        WHERE c.account_id=:accountId AND c.is_deleted=0
+    """)
+    suspend fun getImportMatchFields(accountId: String): List<ContactImportMatchRow>
+
     @Query("SELECT DISTINCT remote_contact_id FROM contacts WHERE account_id=:accountId AND remote_contact_id IS NOT NULL AND is_deleted=0")
     suspend fun activeRemoteContactIds(accountId: String): List<String>
 

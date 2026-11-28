@@ -17,6 +17,7 @@ import ezvcard.VCardVersion
 import java.util.Locale
 import me.proton.core.crypto.common.context.CryptoContext
 import me.proton.core.contact.domain.entity.Contact
+import me.proton.core.contact.domain.entity.ContactEmail
 import me.proton.core.contact.domain.entity.ContactCard
 import me.proton.core.contact.domain.entity.ContactCardType
 import me.proton.core.contact.domain.signContactCard
@@ -576,6 +577,13 @@ internal class ProtonContactVCardCodec(
                 Triple(key, plain, parse(plain.vCard, key, authenticated = true, markerName = publicName.first))
             else Triple(key, plain, parsed)
         }
+        return assembleContact(accountId, remote.id.id, remote.name, remote.id.id, remote.contactEmails, keyedCards)
+    }
+
+    private fun assembleContact(
+        accountId: String, localId: String, fallbackName: String, remoteId: String?, emails: List<ContactEmail>,
+        keyedCards: List<Triple<String, ProtonPlainContactCard, ParsedCard>>,
+    ): CanonicalContact {
         val parsed = keyedCards.map { it.third }
         parsed.flatMap(ParsedCard::values)
             .filter { it.kind == ContactValueKind.PUBLIC_KEY }
@@ -599,7 +607,7 @@ internal class ProtonContactVCardCodec(
                 )
             }
         }
-        val emailBindings = protonEmailOccurrences(values.filter { it.kind == ContactValueKind.EMAIL }, remote.contactEmails)
+        val emailBindings = protonEmailOccurrences(values.filter { it.kind == ContactValueKind.EMAIL }, emails)
         values.indices.forEach { index ->
             val current = values[index]
             val email = emailBindings[current.id] ?: return@forEach
@@ -616,7 +624,7 @@ internal class ProtonContactVCardCodec(
         }
         var nextEmailOrder = values.count { it.kind == ContactValueKind.EMAIL }
 
-        remote.contactEmails.sortedBy { it.order }.forEach { email ->
+        emails.sortedBy { it.order }.forEach { email ->
             val normalizedEmail = email.email.normalizedEmail()
             val existingIndex = emailIndexes[normalizedEmail]
             if (existingIndex == null) {
@@ -638,7 +646,7 @@ internal class ProtonContactVCardCodec(
         val normalizedValues = values.groupBy(ContactValue::kind).flatMap { (_, family) ->
             val primaryId = if (family.first().kind == ContactValueKind.EMAIL) {
                 CanonicalPrimaryValuePolicy.preferredEmail(
-                    CanonicalContact(accountId = accountId, id = remote.id.id, values = family),
+                    CanonicalContact(accountId = accountId, id = localId, values = family),
                 )?.id
             } else {
                 CanonicalPrimaryValuePolicy.select(family)?.id
@@ -648,12 +656,12 @@ internal class ProtonContactVCardCodec(
             }
         }
         val displayName = parsed.firstNotNullOfOrNull { it.displayName.takeIf(String::isNotBlank) }
-            ?: remote.name
+            ?: fallbackName
         val explicitName = parsed.mapNotNull { it.explicitDisplayName }.any { it == displayName }
         val generatedName = if (explicitName) null else parsed.mapNotNull { it.generatedDisplayName }.distinct().singleOrNull()
         return CanonicalContact(
             accountId = accountId,
-            id = remote.id.id,
+            id = localId,
             firstName = preferred.firstName,
             lastName = preferred.lastName,
             displayName = displayName.takeUnless { it == generatedName }.orEmpty(),
@@ -661,13 +669,117 @@ internal class ProtonContactVCardCodec(
             isFavorite = keyedCards.any { (_, plain, fields) ->
                 plain.type == ContactCardType.EncryptedAndSigned && fields.favorite
             },
-            remoteContactId = remote.id.id,
-            remoteVCardUid = remoteUids.singleOrNull(),
+            remoteContactId = remoteId,
+            remoteVCardUid = remoteUids.singleOrNull().takeIf { remoteId != null },
             preservationEnvelope = PreservationEnvelope(
                 rawProperties = keyedCards.associate { (key, plain, _) -> key to plain.vCard },
                 remoteBaseline = null,
             ),
         )
+    }
+
+    /** External files create new identities. File content never establishes a Proton signature or trust setting. */
+    fun importFileCard(accountId: String, localId: String, portable: String): CanonicalContact {
+        val lines = unfold(portable)
+        val portableFields = lines.mapNotNull(::portableProperty)
+        val parsedFields = portableFields.map { requireNotNull(contentLine(it)) }
+        val dates = parsedFields.filter { it.property == "X-ABDATE" }
+        val dateGroups = dates.mapNotNull { it.group?.uppercase(Locale.ROOT) }.toSet()
+        val dateLabels = parsedFields.filter { it.property == "X-ABLABEL" && it.group != null }
+            .associate { it.group!!.uppercase(Locale.ROOT) to unescape(it.value) }
+        val localValues = buildList {
+            for ((index, date) in dates.withIndex()) add(ContactValue("file-date-$index", ContactValueKind.CUSTOM_DATE,
+                unescape(date.value), label = dateLabels[date.group?.uppercase(Locale.ROOT)], order = index,
+                metadata = mapOf("syncDisposition" to "LOCAL_ONLY")))
+            for ((index, group) in parsedFields.filter { it.property in FILE_PHONETIC_COMPONENTS }
+                .groupBy { it.group }.values.withIndex()) {
+                val parts = group.associate { FILE_PHONETIC_COMPONENTS.getValue(it.property) to unescape(it.value) }
+                add(ContactValue("file-phonetic-$index", ContactValueKind.PHONETIC_NAME, parts["given"].orEmpty(),
+                    order = index, components = parts))
+            }
+        }
+        val content = portableFields.filterIndexed { index, _ ->
+            val field = parsedFields[index]
+            field.property != "X-ABDATE" && field.property !in FILE_PHONETIC_COMPONENTS &&
+                !(field.property == "X-ABLABEL" && field.group?.uppercase(Locale.ROOT) in dateGroups)
+        }
+        val publicGroups = content.mapNotNull { line ->
+            contentLine(line)?.takeIf { it.property in setOf("FN", "EMAIL", "KEY") }?.group?.uppercase(Locale.ROOT)
+        }.toSet()
+        val (public, rest) = content.partition { line ->
+            val field = requireNotNull(contentLine(line))
+            field.property in setOf("FN", "EMAIL", "KEY") ||
+                field.property == "X-ABLABEL" && field.group?.uppercase(Locale.ROOT) in publicGroups
+        }
+        val (categories, privateFields) = rest.partition { contentLine(it)?.property == "CATEGORIES" }
+        // The namespaces tell the outbound codec where to write these values after explicit import.
+        val cards = listOf(ContactCardType.Signed to public, ContactCardType.EncryptedAndSigned to privateFields,
+            ContactCardType.ClearText to categories).filter { it.second.isNotEmpty() }.mapIndexed { index, (type, fields) ->
+            val key = "proton-card-${type.value}-$index"
+            val raw = render(fields)
+            Triple(key, ProtonPlainContactCard(type, raw), parse(raw, key, authenticated = false))
+        }
+        require(cards.isNotEmpty())
+        val result = assembleContact(accountId, localId, "", null, emptyList(), cards)
+        require(result.displayName.isNotBlank() || result.fullName.isNotBlank() || result.values.isNotEmpty())
+        require(result.values.size + localValues.size <= MAX_VALUES)
+        return result.copy(values = result.values + localValues, isFavorite = lines.any { it.equals(FAVORITE_LINE, true) })
+    }
+
+    fun exportFileCard(original: CanonicalContact, selectedIds: Set<String>?, includeName: Boolean): String {
+        val subset = original.values.filter { value ->
+            if (value.kind == ContactValueKind.STRUCTURED_NAME) includeName else selectedIds == null || value.id in selectedIds
+        }
+        val contact = original.copy(
+            firstName = original.firstName.takeIf { includeName }.orEmpty(),
+            lastName = original.lastName.takeIf { includeName }.orEmpty(),
+            displayName = original.displayName.takeIf { includeName }.orEmpty(),
+            values = subset, isFavorite = false,
+        )
+        val fields = mutableListOf("FN:" + escape(if (includeName) contact.resolvedDisplayName else "Contact"))
+        fun appendSection(prefix: String, lines: List<String>) {
+            for (line in lines) {
+                val clean = portableProperty(line) ?: continue
+                val property = requireNotNull(contentLine(clean))
+                if (property.property != "FN") fields += if (property.group != null) prefix + clean else clean
+            }
+        }
+        appendSection("s", buildSignedProperties(contact, ""))
+        appendSection("p", buildPrivateProperties(contact, ""))
+        appendSection("s", buildClearProperties(contact))
+        for ((index, date) in contact.valuesOf(ContactValueKind.CUSTOM_DATE).withIndex()) {
+            fields += "d${index + 1}.X-ABDATE:" + escape(date.value)
+            date.label?.takeIf(String::isNotBlank)?.let { fields += "d${index + 1}.X-ABLabel:" + escape(it) }
+        }
+        for ((index, name) in contact.valuesOf(ContactValueKind.PHONETIC_NAME).withIndex()) {
+            for ((property, component) in FILE_PHONETIC_COMPONENTS) {
+                val text = name.components[component] ?: name.value.takeIf { component == "given" }.orEmpty()
+                if (text.isNotBlank()) fields += "n${index + 1}.$property:" + escape(text)
+            }
+        }
+        for (value in contact.valuesOf(ContactValueKind.UNKNOWN_VCARD_PROPERTY)) {
+            val (key, line) = original.sourceLine(value)
+            appendSection(if (key.startsWith("proton-card-3-") || key.startsWith("proton-card-1-")) "p" else "s", listOf(line))
+        }
+        if (selectedIds == null && original.isFavorite) fields += FAVORITE_LINE
+        return render(fields)
+    }
+
+    private fun portableProperty(line: String): String? {
+        val field = contentLine(line) ?: return null
+        if (field.property in setOf("BEGIN", "END", "VERSION", "UID", "PRODID", "REV", "SOURCE", "CLIENTPIDMAP") ||
+            field.property.startsWith("X-PM-") || field.property.startsWith("X-PROTON") ||
+            field.property.startsWith("X-CONTAKO-")) return null
+        return buildString {
+            field.group?.let { append(it).append('.') }
+            append(field.property)
+            for (param in field.rawParameterSegments) {
+                val name = param.substringBefore('=').uppercase(Locale.ROOT)
+                if (name != "PID" && !name.startsWith("X-PM-") && !name.startsWith("X-PROTON") &&
+                    !name.startsWith("X-CONTAKO-")) append(';').append(param)
+            }
+            append(':').append(field.value)
+        }
     }
 
     fun encode(contact: CanonicalContact): ProtonPreparedVCard {
@@ -1720,6 +1832,8 @@ internal class ProtonContactVCardCodec(
 
     private companion object {
         const val MAX_CARDS = 16
+        val FILE_PHONETIC_COMPONENTS = mapOf("X-PHONETIC-FIRST-NAME" to "given",
+            "X-PHONETIC-MIDDLE-NAME" to "additional", "X-PHONETIC-LAST-NAME" to "family")
         const val MAX_LINES = 50_000
         const val MAX_LINE_CHARS = 10 * 1_024 * 1_024
         const val MAX_VALUES = 10_000

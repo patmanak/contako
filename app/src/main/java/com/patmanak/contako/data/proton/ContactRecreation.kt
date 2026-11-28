@@ -47,7 +47,7 @@ internal fun recontextualizeContactForRecreation(
     ).also { ProtonContactVCardCodec().encode(it) }
 }
 
-private fun CanonicalContact.sourceLine(value: ContactValue): Pair<String, String> {
+internal fun CanonicalContact.sourceLine(value: ContactValue): Pair<String, String> {
     val key = requireNotNull(value.preservationKey)
     val cardKey = key.substringBeforeLast("#line=", "")
     val index = key.substringAfterLast("#line=", "").substringBefore("#value=").toIntOrNull()

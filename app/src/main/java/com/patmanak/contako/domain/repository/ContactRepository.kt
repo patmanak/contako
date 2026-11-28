@@ -2,6 +2,8 @@ package com.patmanak.contako.domain.repository
 
 import com.patmanak.contako.domain.model.CanonicalContact
 import com.patmanak.contako.domain.model.ContactGroup
+import com.patmanak.contako.domain.transfer.ContactImportItem
+import com.patmanak.contako.domain.transfer.ContactImportResult
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
@@ -25,6 +27,9 @@ interface ContactRepository {
         }
 
     suspend fun getContact(accountId: String, contactId: String): CanonicalContact?
+    /** Selected file occurrences, with explicit permission to create the marked possible duplicates. */
+    suspend fun importContacts(accountId: String, selected: List<ContactImportItem>): ContactImportResult =
+        throw UnsupportedOperationException()
     suspend fun saveContact(contact: CanonicalContact): SaveResult<CanonicalContact>
     suspend fun saveContactWithGroupAssignments(
         contact: CanonicalContact,
