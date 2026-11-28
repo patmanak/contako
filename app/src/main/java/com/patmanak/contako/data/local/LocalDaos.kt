@@ -1020,6 +1020,9 @@ internal interface AccountRemovalDao {
     @Query("DELETE FROM remote_hydration_obligations WHERE account_id = :accountId")
     suspend fun deleteHydrationObligations(accountId: String)
     @Query("""SELECT (SELECT COUNT(*) FROM outbox_mutations WHERE account_id = :accountId)
+        + (SELECT COUNT(*) FROM duplicate_contact_merges m WHERE m.account_id=:accountId
+            AND NOT EXISTS (SELECT 1 FROM outbox_mutations o WHERE o.account_id=m.account_id
+                AND o.aggregate_type='CONTACT' AND o.aggregate_id=m.survivor_id))
         + (SELECT COUNT(DISTINCT contact_id) FROM contact_email_upload_overlays f WHERE f.account_id=:accountId
             AND NOT EXISTS (SELECT 1 FROM outbox_mutations o WHERE o.account_id=f.account_id
                 AND o.aggregate_type='CONTACT' AND o.aggregate_id=f.contact_id))

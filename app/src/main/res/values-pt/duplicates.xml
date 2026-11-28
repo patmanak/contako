@@ -1,0 +1,14 @@
+<resources>
+    <string name="duplicates_title">Possíveis duplicados</string>
+    <string name="duplicates_none">Não foram encontrados possíveis duplicados.</string>
+    <string name="duplicates_choose_survivor">Escolha o contacto que pretende manter</string>
+    <string name="duplicates_choose_other">Escolha o contacto a combinar com o primeiro</string>
+    <string name="duplicates_preview">Contacto combinado</string>
+    <string name="duplicates_survives">Manter %1$s</string>
+    <string name="duplicates_removed">Remover %1$s após a verificação</string>
+    <string name="duplicates_merge">Confirmar combinação</string>
+    <string name="duplicates_included">Incluído</string>
+    <string name="duplicates_verifying">Combinação em curso</string>
+    <string name="duplicates_review">Os dados foram alterados ou não foi possível verificá-los. Ambos os contactos foram mantidos.</string>
+    <string name="duplicates_keep_both">Manter ambos os contactos</string>
+</resources>

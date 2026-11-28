@@ -1,5 +1,6 @@
 package com.patmanak.contako.data.local
 
+import com.patmanak.contako.domain.duplicates.DuplicateMergePreview
 import com.patmanak.contako.domain.transfer.ContactImportItem
 import com.patmanak.contako.domain.transfer.ContactImportResult
 import com.patmanak.contako.domain.transfer.contactMatchKeys
@@ -129,6 +130,16 @@ internal class RoomContactRepository(
                 )
             }
         }
+
+    private val duplicateMerges by lazy { RoomDuplicateContactMerges(database, this) }
+
+    override suspend fun previewDuplicateMerge(accountId: String, survivorId: String, otherId: String) =
+        withContext(ioDispatcher) { duplicateMerges.preview(accountId, survivorId, otherId) }
+    override suspend fun confirmDuplicateMerge(preview: DuplicateMergePreview) =
+        withContext(ioDispatcher) { duplicateMerges.confirm(preview) }
+    override fun observeDuplicateMerges(accountId: String) = duplicateMerges.observe(accountId)
+    override suspend fun keepBothAfterMerge(accountId: String, survivorId: String) =
+        withContext(ioDispatcher) { duplicateMerges.keepBoth(accountId, survivorId) }
 
     override suspend fun importContacts(
         accountId: String, selected: List<ContactImportItem>,

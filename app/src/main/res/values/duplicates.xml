@@ -1,0 +1,14 @@
+<resources>
+    <string name="duplicates_title">Possible duplicates</string>
+    <string name="duplicates_none">No possible duplicates found.</string>
+    <string name="duplicates_choose_survivor">Choose the contact to keep</string>
+    <string name="duplicates_choose_other">Choose the contact to merge into it</string>
+    <string name="duplicates_preview">Merged contact</string>
+    <string name="duplicates_survives">Keep %1$s</string>
+    <string name="duplicates_removed">Remove %1$s after verification</string>
+    <string name="duplicates_merge">Confirm merge</string>
+    <string name="duplicates_included">Included</string>
+    <string name="duplicates_verifying">Merge in progress</string>
+    <string name="duplicates_review">The data changed or could not be verified. Both contacts were kept.</string>
+    <string name="duplicates_keep_both">Keep both contacts</string>
+</resources>

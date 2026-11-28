@@ -262,6 +262,7 @@ internal fun composeProductionSharedSyncRuntime(
             com.patmanak.contako.data.local.RoomAmbiguousContactCreateRecovery(
                 account, database, dependencies.inventory, dependencies.verifiedCards,
                 scanPermit = { recoveryScanAvailable.getAndSet(false) }, retryPolicy = mutationRetryPolicy)))
+    val duplicateMerges = DuplicateContactMergeStage(account, database, dependencies.verifiedCards)
     val mutationOrchestrator = DurableMutationOrchestrator(
         RoomMutationExecutionStore(database, dependencies.existence,
             recoveryGeneration = dependencies.capabilityInvalidationGeneration),
@@ -277,6 +278,7 @@ internal fun composeProductionSharedSyncRuntime(
             dependencies.groups,
             dependencies.membershipReader,
             dependencies.emailLabels,
+            mergeStage = duplicateMerges,
         ),
         retryPolicy = mutationRetryPolicy,
         actionRequiredObserver = mutationActionRequiredObserver,
@@ -357,6 +359,7 @@ internal fun composeProductionSharedSyncRuntime(
             },
         ),
         mutationOrchestrator = mutationOrchestrator,
+        duplicateMerges = duplicateMerges,
         groupStage = IncrementalRemoteGroupStage(
             dependencies.groups,
             RoomRemoteGroupReconciliationStore(database),

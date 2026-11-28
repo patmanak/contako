@@ -1,0 +1,14 @@
+<resources>
+    <string name="duplicates_title">Doublons possibles</string>
+    <string name="duplicates_none">Aucun doublon possible trouvé.</string>
+    <string name="duplicates_choose_survivor">Choisissez la fiche à conserver</string>
+    <string name="duplicates_choose_other">Choisissez la fiche à fusionner avec elle</string>
+    <string name="duplicates_preview">Fiche après fusion</string>
+    <string name="duplicates_survives">Conserver %1$s</string>
+    <string name="duplicates_removed">Supprimer %1$s après vérification</string>
+    <string name="duplicates_merge">Confirmer la fusion</string>
+    <string name="duplicates_included">Inclus</string>
+    <string name="duplicates_verifying">Fusion en cours</string>
+    <string name="duplicates_review">Les données ont changé ou leur vérification a échoué. Les deux fiches ont été conservées.</string>
+    <string name="duplicates_keep_both">Conserver les deux fiches</string>
+</resources>

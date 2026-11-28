@@ -1,0 +1,14 @@
+<resources>
+    <string name="duplicates_title">Possibili duplicati</string>
+    <string name="duplicates_none">Nessun possibile duplicato trovato.</string>
+    <string name="duplicates_choose_survivor">Scegli il contatto da conservare</string>
+    <string name="duplicates_choose_other">Scegli il contatto da unire al primo</string>
+    <string name="duplicates_preview">Contatto unito</string>
+    <string name="duplicates_survives">Conserva %1$s</string>
+    <string name="duplicates_removed">Rimuovi %1$s dopo la verifica</string>
+    <string name="duplicates_merge">Conferma unione</string>
+    <string name="duplicates_included">Incluso</string>
+    <string name="duplicates_verifying">Unione in corso</string>
+    <string name="duplicates_review">I dati sono cambiati o è stato impossibile verificarli. Entrambi i contatti sono stati conservati.</string>
+    <string name="duplicates_keep_both">Conserva entrambi i contatti</string>
+</resources>

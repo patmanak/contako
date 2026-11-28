@@ -10,6 +10,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [
         ContactEntity::class,
+        DuplicateContactMergeEntity::class,
         ContactContentChangeEntity::class,
         ContactSyncEvidenceEntity::class,
         RemoteHydrationObligationEntity::class,
@@ -53,11 +54,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AndroidPhotoProjectionReceiptEntity::class,
         AndroidContactIssueEntity::class,
     ],
-    version = 31,
+    version = 32,
     exportSchema = true,
 )
 internal abstract class ContakoDatabase : RoomDatabase() {
     abstract fun contactDao(): ContactDao
+    abstract fun duplicateContactMergeDao(): DuplicateContactMergeDao
     abstract fun contactContentChangesDao(): ContactContentChangesDao
     abstract fun contactSyncEvidenceDao(): ContactSyncEvidenceDao
     abstract fun remoteHydrationObligationDao(): RemoteHydrationObligationDao
@@ -117,8 +119,25 @@ internal abstract class ContakoDatabase : RoomDatabase() {
                     MIGRATION_28_29,
                     MIGRATION_29_30,
                     MIGRATION_30_31,
+                    MIGRATION_31_32,
                 )
                 .build()
+
+        val MIGRATION_31_32: Migration = object : Migration(31, 32) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE duplicate_contact_merges (
+                    account_id TEXT NOT NULL, survivor_id TEXT NOT NULL, other_id TEXT NOT NULL,
+                    survivor_revision INTEGER NOT NULL, other_revision INTEGER NOT NULL,
+                    other_remote_id TEXT, other_remote_version TEXT, survivor_card_digest TEXT NOT NULL, other_card_digest TEXT NOT NULL,
+                    survivor_groups_digest TEXT NOT NULL, other_groups_digest TEXT NOT NULL, state TEXT NOT NULL,
+                    verify_attempts INTEGER NOT NULL DEFAULT 0, next_probe_at INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY(account_id,survivor_id),
+                    FOREIGN KEY(account_id,survivor_id) REFERENCES contacts(account_id,id) ON UPDATE NO ACTION ON DELETE CASCADE
+                )""")
+                db.execSQL("CREATE UNIQUE INDEX index_duplicate_contact_merges_account_id_other_id " +
+                    "ON duplicate_contact_merges(account_id,other_id)")
+            }
+        }
 
         val MIGRATION_30_31: Migration = object : Migration(30, 31) {
             override fun migrate(db: SupportSQLiteDatabase) {

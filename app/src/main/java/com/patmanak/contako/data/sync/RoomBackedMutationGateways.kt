@@ -99,6 +99,17 @@ internal class RoomBackedMutationPreparationGateway(
                 is GatewayOutcome.Success -> {
                     if (fresh.value.id.value != remoteId) GatewayOutcome.Failure(GatewayFailureCategory.MALFORMED_RESPONSE)
                     else {
+                        if (command.operation == RemoteMutationOperation.DELETE &&
+                            com.patmanak.contako.data.local.reopenChangedDuplicateSource(
+                                database, expectedAccount, command.aggregateId, fresh.value))
+                            return GatewayOutcome.Success(MutationPreparation.ResolvedWithoutUpload)
+                        if (currentIntent?.requiresReconciliation == true && command.operation == RemoteMutationOperation.UPDATE) {
+                            val fullLocal = contact.copy(preservationEnvelope = database.contactPayloadDao()
+                                .get(com.patmanak.contako.data.local.ownerKey(contact.accountId, contact.id))?.toDomain())
+                            if (com.patmanak.contako.data.local.acknowledgeVerifiedDuplicateMerge(
+                                database, fullLocal, currentIntent, fresh.value))
+                                return GatewayOutcome.Success(MutationPreparation.ResolvedWithoutUpload)
+                        }
                         if (currentIntent?.requiresReconciliation == true && currentIntent.remoteVersion == null &&
                             contact.remoteVersion == null && contact.conflictState == null && !contact.isDeleted) {
                             return database.withTransaction {
@@ -293,6 +304,7 @@ internal class RoomBackedMutationUploadGateway(
     private val groupGateway: ProtonContactGroupGateway,
     private val membershipReader: ProtonEmailGroupMembershipReader,
     private val assignmentGateway: ProtonContactEmailLabelGateway,
+    private val mergeStage: DuplicateContactMergeStage? = null,
 ) : MutationUploadGateway {
     private val preparation = RoomBackedMutationPreparationGateway(expectedAccount, database, membershipReader)
 
@@ -353,9 +365,15 @@ internal class RoomBackedMutationUploadGateway(
             RemoteMutationOperation.UPDATE -> ContactMutation.Update(
                 RemoteContactId(requireNotNull(contact.remoteContactId)), null, contact,
             )
-            RemoteMutationOperation.DELETE -> ContactMutation.Delete(
-                RemoteContactId(requireNotNull(contact.remoteContactId)), null,
-            )
+            RemoteMutationOperation.DELETE -> {
+                val merge = database.duplicateContactMergeDao().retiring(command.accountId, command.aggregateId)
+                if (merge != null) {
+                    val verified = mergeStage?.guardSourceDelete(merge, command)
+                        ?: return GatewayOutcome.Failure(GatewayFailureCategory.RECONCILIATION_INCOMPLETE)
+                    if (verified is GatewayOutcome.Failure) return verified
+                }
+                ContactMutation.Delete(RemoteContactId(requireNotNull(contact.remoteContactId)), null)
+            }
             RemoteMutationOperation.ASSIGNMENTS ->
                 return GatewayOutcome.Failure(GatewayFailureCategory.VALIDATION_REJECTED)
         }

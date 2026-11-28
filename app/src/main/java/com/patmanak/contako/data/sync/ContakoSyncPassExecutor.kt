@@ -104,6 +104,7 @@ internal class ContakoSyncPassExecutor(
     private val onGroupCatalogAvailability: (Boolean) -> Unit = {},
     private val targetedRecovery: TargetedContactRecovery? = null,
     private val deletedContactRecovery: DeletedContactRecoveryPhase? = null,
+    private val duplicateMerges: DuplicateContactMergeStage? = null,
 ) : SyncPassExecutor, com.patmanak.contako.domain.sync.SyncPassCompletionDetailsSource {
     override var completionCause: com.patmanak.contako.domain.sync.SyncCompletionCause? = null
         private set
@@ -470,6 +471,11 @@ internal class ContakoSyncPassExecutor(
 
     /** Continue successful multi-step intent without WorkManager's failure backoff. */
     private suspend fun drainImmediateProgress(isCancelled: () -> Boolean): MutationDrainResult {
+        val drained = drainReadyMutations(isCancelled)
+        return duplicateMerges?.advance(drained, isCancelled) ?: drained
+    }
+
+    private suspend fun drainReadyMutations(isCancelled: () -> Boolean): MutationDrainResult {
         var result = mutationOrchestrator.drain(account.value, wallClock, probeBlockedDeletes = true,
             isCancellationRequested = isCancelled)
         // At most three bounded drains: group metadata, assignment, removal. Larger changes

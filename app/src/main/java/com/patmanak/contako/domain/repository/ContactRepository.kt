@@ -2,6 +2,8 @@ package com.patmanak.contako.domain.repository
 
 import com.patmanak.contako.domain.model.CanonicalContact
 import com.patmanak.contako.domain.model.ContactGroup
+import com.patmanak.contako.domain.duplicates.DuplicateMergePreview
+import com.patmanak.contako.domain.duplicates.PendingDuplicateMerge
 import com.patmanak.contako.domain.transfer.ContactImportItem
 import com.patmanak.contako.domain.transfer.ContactImportResult
 import kotlinx.coroutines.flow.Flow
@@ -27,6 +29,10 @@ interface ContactRepository {
         }
 
     suspend fun getContact(accountId: String, contactId: String): CanonicalContact?
+    suspend fun previewDuplicateMerge(accountId: String, survivorId: String, otherId: String): DuplicateMergePreview? = null
+    suspend fun confirmDuplicateMerge(preview: DuplicateMergePreview): Boolean = false
+    fun observeDuplicateMerges(accountId: String): Flow<List<PendingDuplicateMerge>> = flowOf(emptyList())
+    suspend fun keepBothAfterMerge(accountId: String, survivorId: String): Boolean = false
     /** Selected file occurrences, with explicit permission to create the marked possible duplicates. */
     suspend fun importContacts(accountId: String, selected: List<ContactImportItem>): ContactImportResult =
         throw UnsupportedOperationException()

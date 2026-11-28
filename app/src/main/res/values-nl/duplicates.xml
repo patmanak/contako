@@ -1,0 +1,14 @@
+<resources>
+    <string name="duplicates_title">Mogelijke dubbele contacten</string>
+    <string name="duplicates_none">Geen mogelijke dubbele contacten gevonden.</string>
+    <string name="duplicates_choose_survivor">Kies het contact dat je wilt behouden</string>
+    <string name="duplicates_choose_other">Kies het contact dat je ermee wilt samenvoegen</string>
+    <string name="duplicates_preview">Samengevoegd contact</string>
+    <string name="duplicates_survives">%1$s behouden</string>
+    <string name="duplicates_removed">%1$s na controle verwijderen</string>
+    <string name="duplicates_merge">Samenvoegen bevestigen</string>
+    <string name="duplicates_included">Inbegrepen</string>
+    <string name="duplicates_verifying">Contacten worden samengevoegd</string>
+    <string name="duplicates_review">De gegevens zijn gewijzigd of konden niet worden gecontroleerd. Beide contacten zijn behouden.</string>
+    <string name="duplicates_keep_both">Beide contacten behouden</string>
+</resources>

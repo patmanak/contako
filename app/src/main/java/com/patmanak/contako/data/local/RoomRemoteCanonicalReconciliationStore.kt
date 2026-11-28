@@ -163,6 +163,9 @@ internal class RoomRemoteCanonicalReconciliationStore(
         checkLocalReconciliationInvariant(outbox != null && outbox.revision == local.pendingMutationRevision,
             LocalReconciliationInvariant.INTENT_REVISION)
         checkNotNull(outbox)
+        if (outbox.operation == MutationOperation.DELETE.name &&
+            reopenChangedDuplicateSource(database, account, local.id, verified)) return
+        if (acknowledgeVerifiedDuplicateMerge(database, local, outbox, verified)) return
         val acceptedIdentity = local.remoteContactId == verified.id.value && outbox.remoteIdentity == verified.id.value &&
             local.remoteVersion == null && local.conflictState == null && remote.remoteVCardUid == (local.remoteVCardUid ?: local.id)
         val verifyingCreation = (verifiedUniqueCreation || acceptedIdentity) && outbox.requiresReconciliation && outbox.remoteVersion == null
