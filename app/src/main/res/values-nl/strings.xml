@@ -525,4 +525,14 @@
     <string name="sync_create_anyway">Toch aanmaken</string>
     <string name="sync_create_anyway_warning">De vorige aanmaak kon niet worden bevestigd. Opnieuw aanmaken kan dit contact dupliceren in Proton.</string>
     <string name="sync_retry_match_unverified">Er is een mogelijke overeenkomst in Proton gevonden, maar een ander contact kon niet worden gelezen.</string>
+    <string name="nav_birthdays">Verjaardagen</string>
+    <string name="birthdays_empty_title">Nog geen verjaardagen</string>
+    <string name="birthdays_empty_body">Voeg een verjaardag toe aan een contact om deze hier te zien.</string>
+    <string name="birthday_today">Vandaag</string>
+    <string name="birthday_tomorrow">Morgen</string>
+    <plurals name="birthday_in_days">
+        <item quantity="one">Over %1$d dag</item>
+        <item quantity="other">Over %1$d dagen</item>
+    </plurals>
+    <string name="birthday_turns_age">Wordt %1$d</string>
 </resources>

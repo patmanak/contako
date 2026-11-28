@@ -533,4 +533,15 @@
     <string name="sync_create_anyway">Créer quand même</string>
     <string name="sync_create_anyway_warning">La création précédente n’a pas pu être vérifiée. Une nouvelle création peut produire un doublon sur Proton.</string>
     <string name="sync_retry_match_unverified">Une correspondance possible existe sur Proton, mais une autre fiche est illisible.</string>
+    <string name="nav_birthdays">Anniversaires</string>
+    <string name="birthdays_empty_title">Aucun anniversaire pour le moment</string>
+    <string name="birthdays_empty_body">Ajoutez un anniversaire à un contact pour le voir ici.</string>
+    <string name="birthday_today">Aujourd’hui</string>
+    <string name="birthday_tomorrow">Demain</string>
+    <plurals name="birthday_in_days">
+        <item quantity="one">Dans %1$d jour</item>
+        <item quantity="many">Dans %1$d jours</item>
+        <item quantity="other">Dans %1$d jours</item>
+    </plurals>
+    <string name="birthday_turns_age">%1$d ans</string>
 </resources>

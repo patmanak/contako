@@ -533,4 +533,15 @@
     <string name="sync_create_anyway">Crea comunque</string>
     <string name="sync_create_anyway_warning">La creazione precedente non è stata verificata. Creare di nuovo potrebbe duplicare questo contatto su Proton.</string>
     <string name="sync_retry_match_unverified">È stata trovata una possibile corrispondenza in Proton, ma non è stato possibile leggere un altro contatto.</string>
+    <string name="nav_birthdays">Compleanni</string>
+    <string name="birthdays_empty_title">Ancora nessun compleanno</string>
+    <string name="birthdays_empty_body">Aggiungi un compleanno a un contatto per vederlo qui.</string>
+    <string name="birthday_today">Oggi</string>
+    <string name="birthday_tomorrow">Domani</string>
+    <plurals name="birthday_in_days">
+        <item quantity="one">Tra %1$d giorno</item>
+        <item quantity="many">Tra %1$d giorni</item>
+        <item quantity="other">Tra %1$d giorni</item>
+    </plurals>
+    <string name="birthday_turns_age">Compie %1$d anni</string>
 </resources>

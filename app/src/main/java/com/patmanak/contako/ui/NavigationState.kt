@@ -6,6 +6,7 @@ enum class RootDestination { CONTACTS, GROUPS, SYNC }
 
 enum class SecondaryDestination {
     SETTINGS,
+    BIRTHDAYS,
     ACTIONS,
     DIAGNOSTICS,
     ABOUT,

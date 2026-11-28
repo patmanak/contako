@@ -525,4 +525,14 @@
     <string name="sync_create_anyway">Create anyway</string>
     <string name="sync_create_anyway_warning">The previous creation could not be verified. Creating again may duplicate this contact on Proton.</string>
     <string name="sync_retry_match_unverified">A possible Proton match was found, but another contact could not be read.</string>
+    <string name="nav_birthdays">Birthdays</string>
+    <string name="birthdays_empty_title">No birthdays yet</string>
+    <string name="birthdays_empty_body">Add a birthday to a contact to see it here.</string>
+    <string name="birthday_today">Today</string>
+    <string name="birthday_tomorrow">Tomorrow</string>
+    <plurals name="birthday_in_days">
+        <item quantity="one">In %1$d day</item>
+        <item quantity="other">In %1$d days</item>
+    </plurals>
+    <string name="birthday_turns_age">Turns %1$d</string>
 </resources>

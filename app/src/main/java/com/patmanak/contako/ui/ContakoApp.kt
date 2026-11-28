@@ -2282,6 +2282,7 @@ private val RootDestination.labelResource: Int
 private val SecondaryDestination.labelResource: Int
     get() = when (this) {
         SecondaryDestination.SETTINGS -> R.string.nav_settings
+        SecondaryDestination.BIRTHDAYS -> R.string.nav_birthdays
         SecondaryDestination.ACTIONS -> R.string.nav_actions
         SecondaryDestination.DIAGNOSTICS -> R.string.diagnostics_title
         SecondaryDestination.ABOUT -> R.string.nav_about
@@ -2324,6 +2325,7 @@ private fun DestinationIcon(destination: RootDestination, icon: ImageVector, sta
 
 private val ACCOUNT_MENU_DESTINATIONS = listOf(
     SecondaryDestination.SETTINGS,
+    SecondaryDestination.BIRTHDAYS,
     SecondaryDestination.ABOUT,
     SecondaryDestination.USAGE,
 )
@@ -2996,6 +2998,10 @@ private fun SecondaryScreen(
     onLanguageChange: (AppLanguage) -> Unit,
     onReauthenticate: () -> Unit,
 ) {
+    if (destination == SecondaryDestination.BIRTHDAYS) {
+        key(destination) { UpcomingBirthdaysScreen(viewModel, state) }
+        return
+    }
     if (destination == SecondaryDestination.ABOUT || destination == SecondaryDestination.USAGE) {
         key(destination) { InformationScreen(usage = destination == SecondaryDestination.USAGE) }
         return
@@ -3033,7 +3039,7 @@ private fun SecondaryScreen(
                     SyncIssueCard(issue, state, viewModel, onReauthenticate)
                 }
             }
-            SecondaryDestination.ABOUT, SecondaryDestination.USAGE -> Unit
+            SecondaryDestination.BIRTHDAYS, SecondaryDestination.ABOUT, SecondaryDestination.USAGE -> Unit
         }
         item { Spacer(Modifier.height(12.dp)) }
     }

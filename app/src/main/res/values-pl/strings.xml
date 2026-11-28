@@ -541,4 +541,16 @@
     <string name="sync_create_anyway">Utwórz mimo to</string>
     <string name="sync_create_anyway_warning">Nie udało się potwierdzić poprzedniego utworzenia. Ponowne utworzenie może zduplikować ten kontakt w Proton.</string>
     <string name="sync_retry_match_unverified">Znaleziono możliwe dopasowanie w Proton, ale nie udało się odczytać innego kontaktu.</string>
+    <string name="nav_birthdays">Urodziny</string>
+    <string name="birthdays_empty_title">Brak nadchodzących urodzin</string>
+    <string name="birthdays_empty_body">Dodaj datę urodzin do kontaktu, aby zobaczyć ją tutaj.</string>
+    <string name="birthday_today">Dziś</string>
+    <string name="birthday_tomorrow">Jutro</string>
+    <plurals name="birthday_in_days">
+        <item quantity="one">Za %1$d dzień</item>
+        <item quantity="few">Za %1$d dni</item>
+        <item quantity="many">Za %1$d dni</item>
+        <item quantity="other">Za %1$d dni</item>
+    </plurals>
+    <string name="birthday_turns_age">Obchodzi %1$d. urodziny</string>
 </resources>
