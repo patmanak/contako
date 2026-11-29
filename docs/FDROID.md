@@ -2,7 +2,7 @@
 
 Contako is not yet included in F-Droid. The
 [inclusion request](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/56879)
-is under review. Its [submission pipeline](https://gitlab.com/Patmanak/fdroiddata/-/pipelines/3066368329)
+is under review. Its [submission pipeline](https://gitlab.com/Patmanak/fdroiddata/-/pipelines/3129540851)
 passed the complete source build, published APK comparison and APK scan.
 Independent local Linux builds also reproduce the developer-signed APK.
 The [tracked candidate](../fdroid/metadata/com.patmanak.contako.yml) remains
@@ -19,7 +19,7 @@ including through WSL, rather than selecting a host-specific binary fallback.
 [Fastlane metadata](../fastlane/README.md) supplies English and French text,
 the existing application icon and English screenshots with fictional contacts.
 Maintain changelogs by Android versionCode alongside the central version.
-The candidate targets `v1.0.2` and pins its reviewed source commit, which contains
+The candidate targets `v1.1.0` and pins its reviewed source commit, which contains
 these listing files. Its `Binaries` URL expects the matching developer-signed
 universal APK on GitHub; verify the tag and asset
 before enabling the recipe. Do not copy the Fastlane
@@ -37,13 +37,13 @@ Use a dedicated checkout of [fdroiddata](https://gitlab.com/fdroid/fdroiddata)
 and the official [F-Droid build environment](https://f-droid.org/docs/Build_Server_Setup/).
 Install fdroidserver according to its upstream instructions, then copy the
 draft YAML to `fdroiddata/metadata/`. In that disposable checkout only, remove
-the two `Disabled`/`disable` entries so lint actually checks the candidate
-instead of skipping a disabled app. Run there:
+the `Disabled` entry and each build's `disable` entry so lint actually checks
+the candidate instead of skipping a disabled app. Run there:
 
 ```sh
 fdroid readmeta
 fdroid lint com.patmanak.contako
-fdroid build --server --verbose com.patmanak.contako:32
+fdroid build --server --verbose com.patmanak.contako:33
 ```
 
 Metadata checks do not qualify a native build. Keep the tracked candidate disabled
@@ -57,7 +57,7 @@ visible to source scanning, and the AAR is still compiled from the locked Proton
 sources during `build`. The existing Gradle verification task MUST continue to
 check the AAR, POM and native source descriptors before application assembly.
 
-The recipe for version code 32 builds pinned Go 1.27.1 from F-Droid's
+The recipe for version code 33 builds pinned Go 1.27.4 from F-Droid's
 [Go srclib](https://gitlab.com/fdroid/fdroiddata/-/blob/master/srclibs/go.yml),
 then builds the locked Proton cryptography modules using NDK r27c, SDK 36 and
 JDK 21. The official build image supplies JDK 21 and Python 3; the recipe installs
@@ -67,7 +67,7 @@ so its Go dependencies also come from backports; selecting only the package
 with a `/trixie-backports` suffix can leave incompatible stable dependencies.
 The stable bootstrap package is too old. Bootstrap Go MUST be at least 1.24.6,
 as enforced by Go's own bootstrap build. The native builder verifies that the
-final source-built toolchain is exactly 1.27.1, JDK is 21 and NDK is r27c; the
+final source-built toolchain is exactly 1.27.4, JDK is 21 and NDK is r27c; the
 recipe does not duplicate these checks. When changing build images, verify their
 repository provisioning rather than assuming the unqualified distro package is
 sufficient. The native
