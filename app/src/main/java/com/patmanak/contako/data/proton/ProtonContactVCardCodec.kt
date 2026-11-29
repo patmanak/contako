@@ -555,6 +555,7 @@ internal fun unfoldBoundedVCard(
  */
 internal class ProtonContactVCardCodec(
     private val fieldValidator: ProtonContactFieldValidator = ProtonContactFieldValidator(),
+    private val omitDefaultTelephoneTextType: Boolean = false,
 ) {
     fun decode(
         accountId: String,
@@ -1412,6 +1413,9 @@ internal class ProtonContactVCardCodec(
             require(PARAMETER_NAME.matches(name))
             when {
                 name.equals("PREF", ignoreCase = true) -> null
+                // RFC 6350 §6.4.1. Proton can omit the default when it serializes our write.
+                omitDefaultTelephoneTextType && property == "TEL" && name.equals("VALUE", ignoreCase = true) &&
+                    parameter.substringAfter('=').removeSurrounding("\"").equals("text", ignoreCase = true) -> null
                 migratedBinaryImage && name.equals("ENCODING", ignoreCase = true) -> null
                 currentImageMediaType != null && name.equals("MEDIATYPE", ignoreCase = true) &&
                     !parameter.substringAfter('=').removeSurrounding("\"").equals(currentImageMediaType, ignoreCase = true) -> null

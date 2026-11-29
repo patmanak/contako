@@ -16,7 +16,7 @@ import java.util.Locale
 /** Deterministic encoding includes opaque properties and UID. Category edges are checked independently. */
 internal fun mergeCardDigest(contact: CanonicalContact): String? = try {
     val ordered = contact.copy(values = contact.values.sortedWith(compareBy({ it.kind.ordinal }, { it.order })))
-    val card = ProtonContactVCardCodec().encode(ordered)
+    val card = ProtonContactVCardCodec(omitDefaultTelephoneTextType = true).encode(ordered)
     val comparable = comparableContactCards(listOf(
         ProtonPlainContactCard(ContactCardType.EncryptedAndSigned, card.encryptedPrivate),
         ProtonPlainContactCard(ContactCardType.Signed, card.signed),
