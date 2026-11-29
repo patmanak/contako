@@ -106,6 +106,57 @@ class ContactFavoriteMigrationDeviceTest {
         } finally { context.deleteDatabase(name) }
     }
 
+    @Test fun upgradeFrom102RechecksOnlyUnboundPendingWorkWithDeliveryEvidence() {
+        val name = "legacy-shared-create-proof.db"
+        data class Case(val account: String, val cause: String?, val operation: String = "UPSERT",
+            val bound: Boolean = false, val stale: Boolean = false, val state: String = "PENDING", val attempted: Long? = null)
+        val cases = listOf(
+            Case("uncertain-create", "TIMEOUT"), Case("uncertain-delete", "RECONCILIATION_INCOMPLETE", "DELETE"),
+            Case("cancelled-attempt", "CANCELLED", attempted = 112),
+            Case("edited-uncertain", null, attempted = 105), Case("attempt-after-edit", null, attempted = 120),
+            Case("ordinary", null), Case("throttled", "RATE_LIMITED"),
+            Case("confirmed", "AMBIGUOUS_CREATE_ANYWAY_CONFIRMED"), Case("bound", "UNKNOWN", bound = true),
+            Case("stale", "UNKNOWN", stale = true), Case("blocked", "UNKNOWN", state = "ACTION_REQUIRED"),
+        )
+        fun rows(db: SupportSQLiteDatabase): Map<String, Map<String, String?>> =
+            db.query("SELECT * FROM outbox_mutations ORDER BY account_id").use { cursor ->
+                buildMap {
+                    while (cursor.moveToNext()) {
+                        put(cursor.getString(cursor.getColumnIndexOrThrow("account_id")),
+                            cursor.columnNames.associateWith { cursor.getString(cursor.getColumnIndexOrThrow(it)) })
+                    }
+                }
+            }
+        context.deleteDatabase(name)
+        try {
+            val before = migrations.createDatabase(name, 29).use { old ->
+                for (case in cases) {
+                    seedContact(old, case.account, null)
+                    old.execSQL("""UPDATE contacts SET remote_contact_id=?, remote_version=NULL,
+                        pending_mutation_revision=?, is_deleted=? WHERE account_id=? AND id='same-id'""",
+                        arrayOf(if (case.bound) "known-id" else null, if (case.stale) 6 else 7,
+                            if (case.operation == "DELETE") 1 else 0, case.account))
+                    old.execSQL("""INSERT INTO outbox_mutations(account_id,aggregate_type,aggregate_id,operation,
+                        revision,created_at_epoch_millis,updated_at_epoch_millis,attempt_count,next_attempt_at_epoch_millis,
+                        last_attempt_at_epoch_millis,error_category,idempotency_key,state,requires_reconciliation,
+                        device_elapsed_realtime_millis,clock_jump_detected)
+                        VALUES (?,'CONTACT','same-id',?,7,100,110,?,17000,?,?,?,?,?,32,0)""",
+                        arrayOf(case.account, case.operation, if (case.cause == null) 0 else 2, case.attempted, case.cause,
+                            "revision-7-" + case.account, case.state, if (case.account == "confirmed") 1 else 0))
+                }
+                rows(old)
+            }
+            val expected = before.mapValues { (account, row) ->
+                if (account in setOf("uncertain-create", "uncertain-delete", "cancelled-attempt", "edited-uncertain"))
+                    row + ("requires_reconciliation" to "1")
+                else row
+            }
+            migrations.runMigrationsAndValidate(name, 30, true, ContakoDatabase.MIGRATION_29_30).use { upgraded ->
+                assertEquals(expected, rows(upgraded))
+            }
+        } finally { context.deleteDatabase(name) }
+    }
+
     @Test fun legacyBaselinePreservesSplitUtf8EmbeddedNulEmptyAndNull() = runBlocking {
         val name = "payload-baseline-bytes.db"
         val db = ContakoDatabase.create(context, name)

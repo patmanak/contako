@@ -11,13 +11,10 @@ import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 internal data class ContactWithValues(
-    @Embedded val contact: ContactEntity,
-    @Relation(
-        parentColumn = "owner_key",
-        entityColumn = "owner_key",
-    )
+    val contact: ContactEntity,
     val values: List<ContactValueEntity>,
 )
 
@@ -43,7 +40,7 @@ internal data class BlockedSyncItemRecord(
 }
 
 @Dao
-internal interface ContactDao {
+internal interface ContactDao : ContactValueReader {
     @Query("""SELECT id, substr(sort_name, 1, 48) AS label FROM contacts
         WHERE account_id = :accountId AND is_deleted = 0 AND is_favorite = 1
         ORDER BY sort_name COLLATE NOCASE, id LIMIT :limit""")
@@ -84,7 +81,17 @@ internal interface ContactDao {
           )
     """)
     suspend fun getEmailMembershipRepairCandidates(accountId: String): List<EmailMembershipRepairCandidate>
+    @Query("SELECT EXISTS(SELECT 1 FROM contacts WHERE account_id=:accountId) " +
+        "OR EXISTS(SELECT 1 FROM contact_values WHERE account_id=:accountId)")
+    fun observeContactTables(accountId: String): Flow<Boolean>
+
+    fun observeActive(accountId: String): Flow<List<ContactWithValues>> =
+        observeContactTables(accountId).map { readActive(accountId) }
+
     @Transaction
+    suspend fun readActive(accountId: String): List<ContactWithValues> =
+        withValues(accountId, activeHeaders(accountId))
+
     @Query(
         """
         SELECT * FROM contacts
@@ -92,30 +99,38 @@ internal interface ContactDao {
         ORDER BY sort_name COLLATE NOCASE, id
         """,
     )
-    fun observeActive(accountId: String): Flow<List<ContactWithValues>>
+    suspend fun activeHeaders(accountId: String): List<ContactEntity>
 
     @Transaction
-    @Query("SELECT * FROM contacts WHERE account_id = :accountId AND id = :contactId")
-    suspend fun get(accountId: String, contactId: String): ContactWithValues?
+    suspend fun get(accountId: String, contactId: String): ContactWithValues? = withValues(getEntity(accountId, contactId))
 
     /** Metadata-only lookups must not materialize photo/vCard values. */
     @Query("SELECT * FROM contacts WHERE account_id = :accountId AND id = :contactId")
     suspend fun getEntity(accountId: String, contactId: String): ContactEntity?
 
     @Transaction
+    suspend fun getForProjectionPage(accountId: String, contactIds: List<String>): List<ContactWithValues> =
+        withValues(accountId, projectionHeaders(accountId, contactIds))
+
     @Query("SELECT * FROM contacts WHERE account_id = :accountId AND id IN (:contactIds)")
-    suspend fun getForProjectionPage(accountId: String, contactIds: List<String>): List<ContactWithValues>
+    suspend fun projectionHeaders(accountId: String, contactIds: List<String>): List<ContactEntity>
 
     @Transaction
-    @Query("SELECT * FROM contacts WHERE account_id = :accountId AND remote_contact_id = :remoteContactId LIMIT 1")
-    suspend fun getByRemoteContactId(accountId: String, remoteContactId: String): ContactWithValues?
+    suspend fun getByRemoteContactId(accountId: String, remoteContactId: String): ContactWithValues? =
+        withValues(getEntitiesByRemoteContactId(accountId, remoteContactId).firstOrNull())
 
     @Transaction
+    suspend fun getByRemoteVCardUid(accountId: String, remoteVCardUid: String): ContactWithValues? =
+        withValues(remoteVCardHeader(accountId, remoteVCardUid))
+
     @Query("SELECT * FROM contacts WHERE account_id = :accountId AND remote_vcard_uid = :remoteVCardUid LIMIT 1")
-    suspend fun getByRemoteVCardUid(accountId: String, remoteVCardUid: String): ContactWithValues?
+    suspend fun remoteVCardHeader(accountId: String, remoteVCardUid: String): ContactEntity?
 
     /** UID matching is restricted to an ambiguous, still-unbound creation at its exact revision. */
     @Transaction
+    suspend fun getUnboundCreateCandidates(accountId: String, uid: String): List<ContactWithValues> =
+        withValues(accountId, unboundCreateHeaders(accountId, uid))
+
     @Query(
         """
         SELECT c.* FROM contacts c JOIN outbox_mutations o
@@ -127,7 +142,7 @@ internal interface ContactDao {
         AND (c.remote_vcard_uid = :uid OR c.id = :uid)
         """,
     )
-    suspend fun getUnboundCreateCandidates(accountId: String, uid: String): List<ContactWithValues>
+    suspend fun unboundCreateHeaders(accountId: String, uid: String): List<ContactEntity>
 
     @Upsert
     suspend fun upsert(contact: ContactEntity)
@@ -144,13 +159,13 @@ internal interface ContactDao {
     @Query("SELECT id FROM contact_values WHERE account_id = :accountId AND contact_id = :contactId")
     suspend fun getValueIds(accountId: String, contactId: String): List<String>
 
-    @Query(
-        """
-        SELECT * FROM contact_values
-        WHERE account_id = :accountId AND contact_id = :contactId AND id = :valueId
-        """,
-    )
-    suspend fun getValue(accountId: String, contactId: String, valueId: String): ContactValueEntity?
+    @Transaction
+    suspend fun getValue(accountId: String, contactId: String, valueId: String): ContactValueEntity? =
+        storedValue(accountId, contactId, valueId)?.materialize(this)
+
+    @Query(CONTACT_VALUE_COLUMNS + "FROM contact_values AS v " +
+        "WHERE v.account_id=:accountId AND v.contact_id=:contactId AND v.id=:valueId")
+    suspend fun storedValue(accountId: String, contactId: String, valueId: String): StoredContactValue?
 
     @Query("DELETE FROM contact_values WHERE account_id = :accountId AND contact_id = :contactId")
     suspend fun deleteValues(accountId: String, contactId: String)
@@ -166,6 +181,14 @@ internal interface ContactDao {
     @Upsert
     suspend fun upsertValues(values: List<ContactValueEntity>)
 }
+
+private suspend fun ContactDao.withValues(accountId: String, contacts: List<ContactEntity>): List<ContactWithValues> {
+    val values = valuesByOwner(accountId, contacts)
+    return contacts.map { ContactWithValues(it, values[it.ownerKey].orEmpty()) }
+}
+
+private suspend fun ContactDao.withValues(contact: ContactEntity?): ContactWithValues? =
+    contact?.let { withValues(it.accountId, listOf(it)).single() }
 
 @Dao
 internal interface ContactPayloadDao {

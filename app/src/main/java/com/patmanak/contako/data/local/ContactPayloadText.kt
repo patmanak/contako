@@ -1,6 +1,6 @@
 package com.patmanak.contako.data.local
 
-private const val PAYLOAD_CHUNK_BYTES = 128 * 1024
+internal const val PAYLOAD_CHUNK_BYTES = 128 * 1024
 private const val RAW_BYTES = "CAST(raw_properties_encoding AS BLOB)"
 private const val BASELINE_BYTES = "CAST(remote_baseline AS BLOB)"
 

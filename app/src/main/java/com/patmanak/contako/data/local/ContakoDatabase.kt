@@ -151,6 +151,22 @@ internal abstract class ContakoDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE contacts ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0")
                 migratePreservedContactFavorites(db)
+                // Older shared scans could clear another unclaimed creation's ambiguity.
+                // A new local revision inherited its predecessor's attempt time only for an uncertain create.
+                // Restore only the flag, preserving the original deadline and revision.
+                db.execSQL("""UPDATE outbox_mutations SET requires_reconciliation=1
+                    WHERE aggregate_type='CONTACT' AND operation IN ('UPSERT','DELETE') AND state='PENDING'
+                    AND requires_reconciliation=0 AND blocked_reason IS NULL
+                    AND remote_identity IS NULL AND remote_version IS NULL
+                    AND (error_category IN ('UNKNOWN','TIMEOUT','NETWORK_UNAVAILABLE','REMOTE_SERVICE_FAILURE','CANCELLED',
+                        'RECONCILIATION_INCOMPLETE','RECONCILIATION_MATCH_UNVERIFIED')
+                        OR (error_category IS NULL AND attempt_count=0
+                            AND last_attempt_at_epoch_millis < updated_at_epoch_millis))
+                    AND EXISTS (SELECT 1 FROM contacts AS c WHERE c.account_id=outbox_mutations.account_id
+                        AND c.id=outbox_mutations.aggregate_id AND c.revision=outbox_mutations.revision
+                        AND c.pending_mutation_revision=c.revision AND c.remote_contact_id IS NULL
+                        AND c.remote_version IS NULL AND c.conflict_state IS NULL
+                        AND c.is_deleted=(outbox_mutations.operation='DELETE'))""")
             }
         }
 

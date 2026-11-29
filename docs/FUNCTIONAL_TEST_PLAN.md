@@ -441,6 +441,13 @@ C05/C06 require confirmed clear/unsigned card layouts; C07 requires equivalent
 parameter repetition preserved by the deployed path. N01/N02 remain isolated
 negative tests; do not upload malformed/oversized cards to live accounts.
 
+On a physical device, import a synthetic card containing one private note within
+the card size limit but larger than a SQLite cursor window. Open the directory
+and the contact, edit another field, and reopen the database. The complete note,
+including multibyte text, MUST survive in the contact, the Android projection
+input and the private vCard prepared for upload. The edit MUST retain its pending
+upload revision. Use an isolated database.
+
 ### Image and date boundaries
 
 Picker images: ordinary large portrait/landscape, square, small, long panorama,
@@ -722,10 +729,11 @@ untouched values independently on each peer:
   a new POST with 429: a captured older command MUST NOT restore obsolete ambiguity.
 - With many uncertain creations, bound full-card scans per pass. Crash after
   preparing the first but before claiming another; introduce the second UID on
-  Proton, then resume. Only unchanged canonical/payload/outbox snapshots captured
-  before a complete stable scan may receive its absence proof (at most 25).
-  New or changed intentions MUST retain ambiguity; waiting for the
-  scan budget MUST NOT spend automatic failure attempts. A verified identical
+  Proton, then resume. The second creation MUST be matched afresh, without
+  another POST. In an uninterrupted pass, one stable scan may serve up to 25
+  unchanged canonical/payload/outbox snapshots when each intent is claimed.
+  With 26 due intents, the last MUST retain its ambiguity and attempt budget
+  until the next pass. A verified identical
   creation converges without a second POST or a version-choice prompt. Duplicate
   UIDs, private-field differences and lost opaque properties MUST remain uncertain.
   Place an unreadable card before a later known remote identity: continue reading
@@ -746,6 +754,10 @@ untouched values independently on each peer:
   The claimed target is charged once; future, blocked, changed-payload/revision
   and newly added intentions are untouched. Abort before the second inventory
   with a network/429 error: no distributed attempt consumption is permitted.
+- Upgrade a 1.0.2 database with unbound pending writes that retain a delivery
+  error or an attempt timestamp inherited from an uncertain earlier revision.
+  Only those identifiable intents regain their verification flag. Compare every outbox column, including the
+  revision and retry deadline, with ordinary, rate-limited and confirmed controls.
 - On a large first import, fail a card transiently late in acquisition, then retry.
   Healthy committed cards MUST remain checkpointed; failed/unread cards become
   durable obligations before cursor acknowledgement. Respect Retry-After across

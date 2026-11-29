@@ -37,7 +37,7 @@ internal data class ContactContentChangeEntity(
 }
 
 @Dao
-internal interface ContactContentChangesDao {
+internal interface ContactContentChangesDao : ContactValueReader {
     @Upsert
     suspend fun upsert(change: ContactContentChangeEntity)
 
@@ -51,6 +51,7 @@ internal interface ContactContentChangesDao {
     """)
     fun observeActive(accountId: String): Flow<List<ContactContentChangeEntity>>
 
+    /** Legacy Room relation used only as an independent oracle on bounded fixtures in qualification. */
     @Transaction
     @Query("""
         SELECT contacts.*, changes.observed_at AS content_observed_at FROM contacts
@@ -70,16 +71,7 @@ internal interface ContactContentChangesDao {
     suspend fun readDirectory(accountId: String): List<DirectoryContactRow> {
         val contacts = readDirectoryHeaders(accountId)
         if (contacts.isEmpty()) return emptyList()
-        val headersByOwner = contacts.associateBy { it.contact.ownerKey }
-        val valuesByOwner = contacts.chunked(DIRECTORY_OWNER_BATCH_SIZE).flatMap { batch ->
-            readDirectoryValues(accountId, batch.map { it.contact.ownerKey })
-        }.filter { value ->
-            // The owner-key FK alone does not prove account/contact identity. Validate against
-            // the immutable scoped headers in this same transaction before exposing any value.
-            val header = headersByOwner[value.ownerKey]?.contact
-            header != null && value.accountId == accountId && value.accountId == header.accountId &&
-                value.contactId == header.id && value.ownerKey == header.ownerKey
-        }.groupBy(ContactValueEntity::ownerKey)
+        val valuesByOwner = valuesByOwner(accountId, contacts.map(DirectoryContactHeader::contact))
         return contacts.map { header ->
             DirectoryContactRow(header.contact, valuesByOwner[header.contact.ownerKey].orEmpty(), header.contentObservedAt)
         }
@@ -93,13 +85,6 @@ internal interface ContactContentChangesDao {
         ORDER BY contacts.sort_name COLLATE NOCASE, contacts.id
     """)
     suspend fun readDirectoryHeaders(accountId: String): List<DirectoryContactHeader>
-
-    @Query("""
-        SELECT v.* FROM contact_values AS v INDEXED BY index_contact_values_owner_key
-        WHERE v.account_id=:accountId AND v.owner_key IN (:ownerKeys)
-        ORDER BY v.owner_key, v.rowid
-    """)
-    suspend fun readDirectoryValues(accountId: String, ownerKeys: List<String>): List<ContactValueEntity>
 
     companion object {
         // Leave ample room below SQLite's bind limit and avoid a single account-wide value cursor.

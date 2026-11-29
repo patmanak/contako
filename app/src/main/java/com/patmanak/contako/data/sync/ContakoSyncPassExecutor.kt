@@ -105,6 +105,7 @@ internal class ContakoSyncPassExecutor(
     private val targetedRecovery: TargetedContactRecovery? = null,
     private val deletedContactRecovery: DeletedContactRecoveryPhase? = null,
     private val duplicateMerges: DuplicateContactMergeStage? = null,
+    private val onPassFinished: () -> Unit = {},
 ) : SyncPassExecutor, com.patmanak.contako.domain.sync.SyncPassCompletionDetailsSource {
     override var completionCause: com.patmanak.contako.domain.sync.SyncCompletionCause? = null
         private set
@@ -116,9 +117,9 @@ internal class ContakoSyncPassExecutor(
         completionCause = null
         independentOutcome = SyncPassOutcome.SUCCESS
         hasUnscopedFailure = false
-        onPassStarted(request)
-        onGroupCatalogAvailability(false)
         return try {
+            onPassStarted(request)
+            onGroupCatalogAvailability(false)
             executePass(request).also { outcome -> runCatching { stageObserver.onOutcome(outcome) } }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -126,6 +127,8 @@ internal class ContakoSyncPassExecutor(
             // Publication/finalization exceptions still propagate exactly as before.
             observeException(error)
             throw error
+        } finally {
+            runCatching(onPassFinished)
         }
     }
 

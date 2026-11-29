@@ -127,12 +127,13 @@ with the exact currently claimed local intent revalidated transactionally. A
 unique verified match with complete equivalent submitted content MAY converge
 without another POST or a conflict choice. Different content retains the existing
 choice; multiple matches or unreadable dependencies MUST NOT authorize another
-create. Positive identity proofs may cover a bounded set of pending intentions;
-absence MAY clear ambiguity on a bounded set of other pending intentions only
-when each complete canonical/payload/outbox snapshot was captured before the scan
-and is revalidated unchanged in the same transaction. New or changed intentions
-MUST NOT inherit that proof. This
-exceptional reconciliation can read full cards, with one complete scan per pass;
+create. Positive identity proofs may cover a bounded set of pending intentions.
+A complete scan MAY serve up to 25 unchanged intents within the same pass.
+Each unclaimed intent MUST keep its durable ambiguity flag until its own claim
+revalidates the captured canonical contact, payload and outbox state. An unused
+absence proof expires at the end of the pass or on process restart. New or
+changed intentions MUST NOT inherit it. This exceptional reconciliation can
+read full cards, with one complete scan per pass;
 ordinary no-change synchronization MUST NOT do so. Earlier blocked unbound
 creations MAY reopen this verification once per fresh recovery generation.
 If that stable scan is incomplete because of unreadable cards, each unchanged,

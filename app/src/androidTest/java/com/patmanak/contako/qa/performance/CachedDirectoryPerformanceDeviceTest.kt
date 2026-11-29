@@ -39,6 +39,7 @@ import androidx.test.espresso.matcher.ViewMatchers
 import com.patmanak.contako.BuildConfig
 import com.patmanak.contako.android.account.SignOutResult
 import com.patmanak.contako.data.local.AggregateType
+import com.patmanak.contako.data.local.CONTACT_VALUE_COLUMNS
 import com.patmanak.contako.data.local.ContakoDatabase
 import com.patmanak.contako.data.local.ContactWithValues
 import com.patmanak.contako.data.local.DirectoryContactRow
@@ -826,8 +827,8 @@ class CachedDirectoryPerformanceDeviceTest {
         val ownerKeys = runBlocking { db.contactContentChangesDao().readDirectoryHeaders(ACCOUNT) }
             .take(com.patmanak.contako.data.local.ContactContentChangesDao.DIRECTORY_OWNER_BATCH_SIZE)
             .map { it.contact.ownerKey }
-        val boundedValues = plan("""
-            SELECT v.* FROM contact_values AS v INDEXED BY index_contact_values_owner_key
+        val boundedValues = plan(CONTACT_VALUE_COLUMNS + """
+            FROM contact_values AS v INDEXED BY index_contact_values_owner_key
             WHERE v.account_id=? AND v.owner_key IN (${ownerKeys.joinToString(",") { "?" }})
             ORDER BY v.owner_key, v.rowid
         """.trimIndent(), ACCOUNT, *ownerKeys.toTypedArray())

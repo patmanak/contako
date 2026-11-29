@@ -1,0 +1,1 @@
+Import and export vCard files, share selected fields by QR code, and review possible duplicates before merging them. Star contacts in Contako or Android Contacts and open favorites from the home screen. Sync now preserves more simultaneous edits and recovers more reliably after interruptions.

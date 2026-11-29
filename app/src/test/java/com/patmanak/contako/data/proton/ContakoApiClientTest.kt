@@ -1,5 +1,6 @@
 package com.patmanak.contako.data.proton
 
+import com.patmanak.contako.BuildConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -8,10 +9,12 @@ import org.junit.Test
 class ContakoApiClientTest {
     @Test
     fun identityIsHonestAndUsesTheRealReleaseVersion() {
-        val client = ContakoApiClient.forReleaseVersion("0.8.0")
+        val expectedVersion = BuildConfig.VERSION_NAME.substringBefore('-')
+        val client = ContakoApiClient.forReleaseVersion(BuildConfig.PROTON_RELEASE_VERSION)
 
-        assertEquals("Other_0.8.0+contako", client.appVersionHeader)
-        assertEquals("Contako/0.8.0 (Android)", client.userAgent)
+        assertEquals("Other_$expectedVersion+contako", client.appVersionHeader)
+        assertEquals("Contako/$expectedVersion (Android)", client.userAgent)
+        assertTrue(ContakoClientVersionValidator.forReleaseVersion(expectedVersion).validate(client.appVersionHeader))
         assertFalse(client.enableDebugLogging)
         assertFalse(client.appVersionHeader.contains("android-mail@"))
         assertTrue(client.appVersionHeader.endsWith("+contako"))

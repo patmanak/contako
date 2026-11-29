@@ -1,0 +1,1 @@
+Importez et exportez des fichiers vCard, partagez les champs de votre choix par QR code et vérifiez les doublons avant de les fusionner. Ajoutez des favoris depuis Contako ou Contacts Android et ouvrez-les depuis l’écran d’accueil. La synchronisation préserve davantage de modifications simultanées et reprend plus facilement après une interruption.

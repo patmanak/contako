@@ -5,6 +5,9 @@ import android.os.SystemClock
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.patmanak.contako.data.proton.ProtonContactVCardCodec
+import com.patmanak.contako.data.proton.ProtonPlainContactCard
+import com.patmanak.contako.data.proton.unfoldBoundedVCard
 import com.patmanak.contako.domain.model.CanonicalContact
 import com.patmanak.contako.domain.model.ContactGroup
 import com.patmanak.contako.domain.model.ContactValue
@@ -12,13 +15,21 @@ import com.patmanak.contako.domain.model.ContactValueKind
 import com.patmanak.contako.domain.model.GroupMembership
 import com.patmanak.contako.domain.model.PreservationEnvelope
 import com.patmanak.contako.domain.repository.ContactDirectorySnapshot
+import com.patmanak.contako.domain.repository.SaveResult
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import me.proton.core.contact.domain.entity.Contact
+import me.proton.core.contact.domain.entity.ContactCardType
+import me.proton.core.contact.domain.entity.ContactId
+import me.proton.core.domain.entity.UserId
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -35,6 +46,90 @@ class DirectorySnapshotReadDeviceTest {
     @After fun close() {
         database?.close()
         context.deleteDatabase(name)
+    }
+
+    @Test fun singleLargeImportedNoteSurvivesDirectoryDetailAndAnUnrelatedEdit() = runBlocking {
+        val db = open()
+        val note = ("a".repeat(128 * 1024 - 1) + "🌱é").repeat(24)
+        val remote = Contact(UserId(ACCOUNT), ContactId("large-note"), "Fixture", emptyList())
+        fun card(line: String) = "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:large-note\r\n$line\r\nEND:VCARD"
+        val codec = ProtonContactVCardCodec()
+        val imported = codec.decode(ACCOUNT, remote, listOf(
+            ProtonPlainContactCard(ContactCardType.Signed, card("FN:Fixture")),
+            ProtonPlainContactCard(ContactCardType.EncryptedAndSigned, card("NOTE:$note")),
+        ))
+        val witness = fixture("unaffected")
+        db.withTransaction {
+            insert(db, imported)
+            insert(db, witness)
+        }
+        fun checkNote(contact: CanonicalContact) {
+            assertTrue("Imported note changed", note == contact.valuesOf(ContactValueKind.NOTE).single().value)
+        }
+        val repository = RoomContactRepository(db, calibrationProvider = { null })
+        val directory = repository.observeDirectory(ACCOUNT).first().contacts.associateBy { it.id }
+        checkNote(directory.getValue(imported.id))
+        assertEquals(witness.values, directory.getValue(witness.id).values)
+        checkNote(repository.observeContacts(ACCOUNT).first().single { it.id == imported.id })
+        val detail = requireNotNull(repository.getContact(ACCOUNT, imported.id))
+        checkNote(detail)
+        val noteId = detail.valuesOf(ContactValueKind.NOTE).single().id
+        assertTrue(note == db.contactDao().getValue(ACCOUNT, imported.id, noteId)?.value)
+        checkNote(db.contactDao().getForProjectionPage(ACCOUNT, listOf(imported.id)).single().toDomain())
+        assertTrue(repository.saveContact(detail.copy(displayName = "Edited fixture")) is SaveResult.Saved)
+        db.close()
+        val reopened = open()
+        val saved = requireNotNull(RoomContactRepository(reopened).getContact(ACCOUNT, imported.id))
+        checkNote(saved)
+        assertEquals("Edited fixture", saved.displayName)
+        assertEquals(saved.pendingMutationRevision, reopened.outboxDao().get(ACCOUNT, "CONTACT", imported.id)?.revision)
+        assertTrue(saved.pendingMutationRevision != null)
+        val privateCard = unfoldBoundedVCard(codec.encode(saved).encryptedPrivate)
+        assertTrue("Prepared upload changed the note", privateCard.lines.single { it.startsWith("NOTE:") } == "NOTE:$note")
+        assertEquals(witness, RoomContactRepository(reopened).getContact(ACCOUNT, witness.id))
+    }
+
+    @Test fun activeContactsObserverEmitsAfterOnlyAValueChanges() = runBlocking {
+        val db = open()
+        val contact = fixture("observed")
+        db.withTransaction { insert(db, contact) }
+        val repository = RoomContactRepository(db, calibrationProvider = { null })
+        val subscribed = CompletableDeferred<Unit>()
+        val original = contact.values.first { it.id == "second-email" }
+        val updated = original.copy(value = "updated@example.test")
+        withTimeout(TIMEOUT) {
+            val changed = async {
+                repository.observeContacts(ACCOUNT).onEach { subscribed.complete(Unit) }.first { contacts ->
+                    contacts.single().values.any { it == updated }
+                }
+            }
+            subscribed.await()
+            db.contactDao().upsertValues(listOf(updated.toEntity(contact)))
+            assertEquals(contact.revision, changed.await().single().revision)
+        }
+    }
+
+    @Test fun deferredValueColumnsRetainTheirOwnContentsAndDistinguishEmptyFromNull() = runBlocking {
+        val db = open()
+        val contact = fixture("wide-fields")
+        val text = "é".repeat(96 * 1024)
+        val wide = ContactValue("wide", ContactValueKind.UNKNOWN_VCARD_PROPERTY, "value-$text", order = 0,
+            label = "label-$text", components = mapOf("part" to "component-$text"),
+            metadata = mapOf("source" to "metadata-$text"), binaryReference = "binary-$text",
+            preservationKey = "preserved-$text").toEntity(contact)
+        val absent = ContactValue("absent", ContactValueKind.NOTE, "", order = 1).toEntity(contact)
+        val empty = absent.copy(id = "empty", label = "", binaryReference = "", preservationKey = "")
+        val expected = listOf(wide, absent, empty)
+        val dao = db.contactDao()
+        db.withTransaction {
+            dao.upsert(contact.toEntity())
+            dao.upsertValues(expected)
+        }
+        val stored = requireNotNull(dao.get(ACCOUNT, contact.id)).values.associateBy { it.id }
+        for (row in expected) {
+            assertTrue("Field contents changed in contact lookup", stored[row.id] == row)
+            assertTrue("Field contents changed in value lookup", dao.getValue(ACCOUNT, contact.id, row.id) == row)
+        }
     }
 
     @Test fun flatReadMatchesRelationOracleAcrossBatchBoundaryWithAllFieldsAndOwners() = runBlocking {
@@ -151,8 +246,8 @@ class DirectorySnapshotReadDeviceTest {
             template.copy(id = "deleted-owner-value", contactId = deleted.id, ownerKey = deleted.toEntity().ownerKey),
         )
         db.contactDao().upsertValues(forged)
-        val rawOwnedBatch = dao.readDirectoryValues(ACCOUNT, listOf(first.toEntity().ownerKey, second.toEntity().ownerKey))
-        assertTrue("Fixture must reach the in-memory identity guards", rawOwnedBatch.map { it.id }
+        val rawOwnedBatch = dao.valueRowsForOwners(ACCOUNT, listOf(first.toEntity().ownerKey, second.toEntity().ownerKey))
+        assertTrue("Fixture must reach the in-memory identity guards", rawOwnedBatch.map { it.key.id }
             .containsAll(listOf("forged-contact", "forged-owner")))
         assertEquals(beforeOwned, dao.readDirectory(ACCOUNT))
         assertEquals(beforeForeign, dao.readDirectory(FOREIGN))

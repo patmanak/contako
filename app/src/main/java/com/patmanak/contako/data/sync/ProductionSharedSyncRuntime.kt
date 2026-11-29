@@ -46,6 +46,7 @@ import com.patmanak.contako.data.gateway.ProtonSessionGateway
 import com.patmanak.contako.data.gateway.ProtonVerifiedContactCardGateway
 import com.patmanak.contako.data.gateway.SessionState
 import com.patmanak.contako.data.local.ContakoDatabase
+import com.patmanak.contako.data.local.RoomAmbiguousContactCreateRecovery
 import com.patmanak.contako.data.local.RoomContactInventoryCheckpointStore
 import com.patmanak.contako.data.local.RoomContactRepository
 import com.patmanak.contako.data.local.RoomMutationExecutionStore
@@ -250,18 +251,16 @@ internal fun composeProductionSharedSyncRuntime(
             prepareTargetedProtonRead(database, androidPreflight, androidStage, command, cancelled)
         })
     val groupCatalogAvailable = java.util.concurrent.atomic.AtomicBoolean(false)
-    val recoveryScanAvailable = java.util.concurrent.atomic.AtomicBoolean(true)
     val mutationRetryPolicy = MutationRetryPolicy()
+    val createRecovery = RoomAmbiguousContactCreateRecovery(account, database, dependencies.inventory,
+        dependencies.verifiedCards, retryPolicy = mutationRetryPolicy)
     val deletionRecoveryStore = com.patmanak.contako.data.local.RoomDeletionRecoveryStore(database)
     val deletedContactRecovery = DeletedContactRecovery(RoomDeletedContactRecoveryExecutionStore(deletionRecoveryStore),
         dependencies.existence, ProductionDeletedContactNativeCleanup(database, deletionRecoveryStore, androidPreflight,
             androidStage, contactsReader, com.patmanak.contako.data.android.provider.AndroidRawContactLifecycleGateway(contentResolver)))
     val mutationPreparation = DeletedContactRecreationPreparationGuard(account, deletionRecoveryStore, dependencies.existence,
         RoomBackedMutationPreparationGateway(account, database, dependencies.membershipReader,
-            dependencies.verifiedCards, dependencies.existence,
-            com.patmanak.contako.data.local.RoomAmbiguousContactCreateRecovery(
-                account, database, dependencies.inventory, dependencies.verifiedCards,
-                scanPermit = { recoveryScanAvailable.getAndSet(false) }, retryPolicy = mutationRetryPolicy)))
+            dependencies.verifiedCards, dependencies.existence, createRecovery))
     val duplicateMerges = DuplicateContactMergeStage(account, database, dependencies.verifiedCards)
     val mutationOrchestrator = DurableMutationOrchestrator(
         RoomMutationExecutionStore(database, dependencies.existence,
@@ -294,7 +293,7 @@ internal fun composeProductionSharedSyncRuntime(
     val executor = ContakoSyncPassExecutor(
         onPassStarted = { request ->
             eventSession?.reset()
-            recoveryScanAvailable.set(true)
+            createRecovery.beginPass()
             androidPreflight.reset()
             androidDegradation.set(null)
             remoteFailure.set(null)
@@ -358,6 +357,7 @@ internal fun composeProductionSharedSyncRuntime(
                 remoteContactActionRequiredObserver.onActionRequired(boundary, category, hydration)
             },
         ),
+        onPassFinished = createRecovery::finishPass,
         mutationOrchestrator = mutationOrchestrator,
         duplicateMerges = duplicateMerges,
         groupStage = IncrementalRemoteGroupStage(

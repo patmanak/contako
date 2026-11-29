@@ -13,9 +13,11 @@ import com.patmanak.contako.data.gateway.ContactInventorySnapshotAuthority
 import com.patmanak.contako.data.gateway.ContactInventoryVersionProvenance
 import com.patmanak.contako.data.gateway.GatewayOutcome
 import com.patmanak.contako.data.gateway.GatewayFailureCategory
+import com.patmanak.contako.data.gateway.ProtonContactExistenceGateway
 import com.patmanak.contako.data.gateway.ProtonContactInventoryGateway
 import com.patmanak.contako.data.gateway.ProtonVerifiedContactCardGateway
 import com.patmanak.contako.data.gateway.RemoteContactId
+import com.patmanak.contako.data.gateway.RemoteContactPresence
 import com.patmanak.contako.data.gateway.RemoteVersion
 import com.patmanak.contako.data.gateway.VerifiedContactCard
 import com.patmanak.contako.data.proton.PersistentContactInventoryPlanner
@@ -69,6 +71,7 @@ class RoomRemoteCanonicalReconciliationStoreDeviceTest {
     private var hydrationCount = 0
     private var recoveryInventoryCount = 0
     private var mutationVerificationCount = 0
+    private val existenceChecks = mutableListOf<RemoteContactId>()
     private var mutationReadOverride: VerifiedContactCard? = null
 
     @Before
@@ -282,35 +285,40 @@ class RoomRemoteCanonicalReconciliationStoreDeviceTest {
 
     @Test
     fun remoteDeletionWithoutTimestampBlocksPendingEditButDeletesCleanContact() = runBlocking {
-        stage().run(ACCOUNT)
-        save(requireNotNull(repository.getContact(ACCOUNT.value, "remote")).copy(displayName = "Pending"))
+        assertTrue(stage().run(ACCOUNT) is RemoteContactStageResult.Success)
+        val draft = save(requireNotNull(repository.getContact(ACCOUNT.value, "remote")).copy(displayName = "Pending"))
         remote = emptyList()
 
-        stage().run(ACCOUNT)
+        assertTrue(stage().run(ACCOUNT) is RemoteContactStageResult.Success)
+        assertEquals(listOf(RemoteContactId("remote")), existenceChecks)
         val blocked = requireNotNull(repository.getContact(ACCOUNT.value, "remote"))
         assertFalse(blocked.isDeleted)
         assertEquals("REMOTE_DELETION_RECOVERY_REQUIRED", blocked.conflictState)
+        assertEquals("Pending", blocked.displayName)
+        assertEquals(draft.revision, database.outboxDao().get(ACCOUNT.value, "CONTACT", draft.id)?.revision)
 
         database.close()
         context.deleteDatabase(DATABASE_NAME)
         setUp()
         remote = listOf(remoteFixture("remote", "Remote One", 1, 10_000, "stable-uid"))
-        stage().run(ACCOUNT)
+        assertTrue(stage().run(ACCOUNT) is RemoteContactStageResult.Success)
         remote = emptyList()
-        stage().run(ACCOUNT)
+        assertTrue(stage().run(ACCOUNT) is RemoteContactStageResult.Success)
+        assertEquals(List(2) { RemoteContactId("remote") }, existenceChecks)
         assertTrue(requireNotNull(repository.getContact(ACCOUNT.value, "remote")).isDeleted)
     }
 
     @Test fun remoteDeletionInvalidatesQueuedChoiceWithoutLosingDraft() = runBlocking {
-        stage().run(ACCOUNT)
+        assertTrue(stage().run(ACCOUNT) is RemoteContactStageResult.Success)
         save(requireNotNull(repository.getContact(ACCOUNT.value, "remote")).copy(displayName = "Local draft"))
         remote = listOf(remoteFixture("remote", "Remote change", 2, 12_000, "stable-uid"))
-        stage().run(ACCOUNT)
+        assertTrue(stage().run(ACCOUNT) is RemoteContactStageResult.Success)
         val conflicts = RoomContactConflictStore(database)
         val detail = requireNotNull(conflicts.detail(ACCOUNT.value, "remote"))
         assertTrue(conflicts.choose(ACCOUNT.value, detail.summary, com.patmanak.contako.domain.sync.ContactConflictChoice.PROTON))
         remote = emptyList()
-        stage().run(ACCOUNT)
+        assertTrue(stage().run(ACCOUNT) is RemoteContactStageResult.Success)
+        assertEquals(listOf(RemoteContactId("remote")), existenceChecks)
         val updated = requireNotNull(conflicts.detail(ACCOUNT.value, "remote"))
         assertTrue(updated.summary.remoteDeleted)
         assertNull(updated.summary.choice)
@@ -680,6 +688,12 @@ class RoomRemoteCanonicalReconciliationStoreDeviceTest {
             cardGateway,
             PersistentContactInventoryPlanner(RoomContactInventoryCheckpointStore(database)),
             RoomRemoteCanonicalReconciliationStore(database),
+            existenceGateway = ProtonContactExistenceGateway { account, id ->
+                assertEquals(ACCOUNT, account)
+                existenceChecks += id
+                GatewayOutcome.Success(if (remote.any { it.metadata.id == id }) RemoteContactPresence.PRESENT
+                    else RemoteContactPresence.CONFIRMED_ABSENT)
+            },
         )
     }
 

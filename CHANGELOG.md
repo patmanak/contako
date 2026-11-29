@@ -2,26 +2,26 @@
 
 Features and improvements by version.
 
-## Unreleased
+## 1.1.0
 
-- Import vCard files with a duplicate preview, export a selection or the whole
-  address book, and share selected fields as a vCard or an offline QR code.
-- Review and merge possible duplicates. Open favorite contacts directly from
-  the Android launcher's shortcut menu.
-- Preserve independent field edits from Android, read large preserved cards,
-  resume bulk deletions, and keep refused deletes from delaying unrelated changes.
-- Reduce group lookup work during Android synchronization and recover shared
-  session refreshes when a caller is cancelled.
-
-- Mark a contact as a favorite in the editor or in Android Contacts. Find starred
-  contacts in the directory filter and keep favorites across Contako devices.
-- Recover interrupted contact and group changes without duplicating a contact,
-  reviving a deleted group or losing a concurrent membership change.
-- Keep other contacts syncing when an Android contact exceeds the provider read
-  limit. Preserve independent edits to primary fields and phonetic names.
-- Distinguish a restricted Proton account, a verification request and a rejected
-  password. Keep pending edits across reauthentication and retry protected storage
-  initialization when Android becomes available.
+- Import contacts from vCard files with a preview of possible matches. Export
+  selected contacts or the entire address book, and choose which fields to share
+  in a vCard or an offline QR code.
+- Review and merge possible duplicates. Contako verifies both contacts on Proton
+  before removing the duplicate.
+- Star contacts in Contako or Android Contacts, filter the directory by favorites,
+  and open favorites directly from the Android launcher's shortcut menu. Favorites
+  sync across devices running Contako.
+- Preserve independent edits made in Android and Contako, including numbers,
+  labels and phonetic names. Resume bulk deletions and interrupted group changes.
+  After an interrupted batch of contact creations, check Proton again before
+  retrying an uncertain creation. One blocked Android copy or deletion no
+  longer holds up other contacts.
+- Keep contacts with large imported notes readable and preserve the full note
+  when another field is edited. Read large vCards in smaller chunks and speed
+  up group lookups during Android synchronization.
+- Keep pending edits when Proton asks you to sign in again. Distinguish rejected
+  passwords, restricted accounts and verification requests.
 - Update the source-built Proton cryptography bundle to GopenPGP 2.11.1-proton
   and go-crypto 1.5.2-proton with Go 1.27.4.
 

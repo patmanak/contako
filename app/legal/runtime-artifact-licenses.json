@@ -5,7 +5,7 @@
   "dependencyDescriptors": [
     {
       "file": "app/build.gradle.kts",
-      "sha256": "314AA82DA93A29A379B585D0AE672D06D4F14A7F3763CA4E8D05C013FA5803EB"
+      "sha256": "0ECB644268FF579A4DF933CD171C5DE26261B8C295F8EC79D944F5CD2B5385B1"
     },
     {
       "file": "app/settings.gradle.kts",

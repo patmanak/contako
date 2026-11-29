@@ -36,24 +36,33 @@ class RoomSubmissionRoundTripRecoveryDeviceTest {
     @Test fun crashBeforeTheSecondPendingClaimCannotReuseTheFirstContactsAbsenceProof() = runBlocking {
         val first = seed("first", inFlight = true)
         val second = seed("second")
+        val pendingBeforeScan = intent(second.id)
         assertSame(MutationPreparation.UploadAllowed, success(helper().prepare(command(first.id))))
         assertFalse(intent(first.id).requiresReconciliation)
-        assertTrue("Unclaimed pending work must retain its original ambiguous delivery", intent(second.id).requiresReconciliation)
+        val pendingBeforeCrash = intent(second.id)
+        remote += delivered(first, "accepted-before-crash")
         database.close()
         database = ContakoDatabase.create(context, DB)
         remote += delivered(second, "arrived-after-first-proof")
-        val store = RoomMutationExecutionStore(database)
-        store.recoverInterrupted(ACCOUNT.value, 10_000)
-        val current = store.eligible(ACCOUNT.value, 10_000, 100).single { it.aggregateId == second.id }
-        assertTrue(current.requiresReconciliation)
-        assertTrue(store.claim(current, 10_000))
-        assertSame(MutationPreparation.ResolvedWithoutUpload, success(helper().prepare(current)))
-        val actual = database.contactDao().getEntity(ACCOUNT.value, second.id)!!
-        assertEquals("arrived-after-first-proof", actual.remoteContactId)
-        assertNull(actual.pendingMutationRevision)
-        assertNull(database.outboxDao().get(ACCOUNT.value, "CONTACT", second.id))
+        var posts = 0
+        val result = runner(helper()) {
+            posts++
+            GatewayOutcome.Failure(GatewayFailureCategory.CONFLICT)
+        }.drain(ACCOUNT.value, 10_000)
+        assertEquals(0, posts)
+        assertEquals(0, result.actionRequired)
+        assertEquals(pendingBeforeScan, pendingBeforeCrash)
+        for ((local, remoteId) in listOf(first to "accepted-before-crash", second to "arrived-after-first-proof")) {
+            val actual = database.contactDao().get(ACCOUNT.value, local.id)!!.toDomain()
+            assertEquals(remoteId, actual.remoteContactId)
+            assertEquals(local.displayName, actual.displayName)
+            assertEquals(local.values.single().value, actual.valuesOf(ContactValueKind.NOTE).single().value)
+            assertNull(actual.pendingMutationRevision)
+        }
+        assertTrue(database.outboxDao().getAll(ACCOUNT.value).isEmpty())
         assertEquals(2, database.contactDao().observeActive(ACCOUNT.value).first().size)
-        assertTrue(intent(first.id).requiresReconciliation)
+        assertEquals(4, inventoryReads)
+        assertEquals(2, cardReads)
     }
 
     @Test fun duplicateRemoteUidNeverAutoAcknowledgesAnEquivalentDeliveredContact() = runBlocking {
@@ -67,37 +76,115 @@ class RoomSubmissionRoundTripRecoveryDeviceTest {
         assertNotNull(database.contactDao().getEntity(ACCOUNT.value, local.id)!!.pendingMutationRevision)
     }
 
-    @Test fun oneScanPermitPerPassDefersOtherAbsentCreatesWithoutSpendingTheirAttemptBudget() = runBlocking {
-        (1..25).forEach { seed("pending-$it") }
-        var scanAvailable = false
-        var uploads = 0
-        val recovery = helper {
-            if (!scanAvailable) false else { scanAvailable = false; true }
+    @Test fun siblingAbsenceRequiresTheCapturedIntentCanonicalValuesEnvelopeAndUniqueOwnerAtClaim() = runBlocking {
+        val first = seed("first", inFlight = true)
+        val unchanged = seed("unchanged")
+        val changed = listOf("intent", "values", "envelope").map { seed(it) }
+        val collision = seed("collision")
+        val recovery = helper()
+        assertSame(MutationPreparation.UploadAllowed, success(recovery.prepare(command(first.id))))
+
+        database.outboxDao().upsert(intent("intent").copy(idempotencyKey = "replacement-intent"))
+        val values = database.contactDao().get(ACCOUNT.value, "values")!!.values
+        database.contactDao().upsertValues(listOf(values.single().copy(value = "Revised during the pass")))
+        database.contactPayloadDao().upsert(ContactPayloadEntity(ownerKey(ACCOUNT.value, "envelope"),
+            StringMapCodec.encode(mapOf("X-SYNTHETIC" to "new value")), null))
+        database.contactDao().upsert(collision.copy(id = "second-uid-owner").toEntity())
+
+        val store = RoomMutationExecutionStore(database)
+        for (local in changed) {
+            val command = command(local.id)
+            assertTrue(store.claim(command, 11_000))
+            assertSame(MutationPreparation.WaitingForDependencies, success(recovery.prepare(command)))
+            assertTrue(intent(local.id).requiresReconciliation)
         }
-        val runner = DurableMutationOrchestrator(RoomMutationExecutionStore(database),
-            RoomBackedMutationPreparationGateway(ACCOUNT, database,
-                ProtonEmailGroupMembershipReader { _, _ -> error("No group request belongs to this fixture") },
-                createRecovery = recovery), MutationUploadGateway { request ->
-                uploads++
-                val local = database.contactDao().get(ACCOUNT.value, request.aggregateId)!!.toDomain()
-                val delivered = delivered(local, "created-$uploads")
-                remote += delivered
-                GatewayOutcome.Success(RemoteMutationAcknowledgement(delivered.id.value, delivered.version!!.value))
-            })
-        repeat(9) { pass ->
-            scanAvailable = true
-            val result = runner.drain(ACCOUNT.value, 10_000L + pass)
-            assertEquals(0, result.actionRequired)
-            assertEquals(pass + 1, uploads)
-            assertEquals((pass + 1) * 2, inventoryReads)
-            val remaining = database.outboxDao().getAll(ACCOUNT.value)
-            assertEquals(24 - pass, remaining.size)
-            assertTrue(remaining.all { it.requiresReconciliation && it.attemptCount == 2 && it.state == "PENDING" })
-        }
-        assertEquals(36, cardReads) // 0 + 1 + ... + 8; no repeated full scan within one pass.
+        val collisionCommand = command(collision.id)
+        assertTrue(store.claim(collisionCommand, 11_000))
+        val duplicate = success(recovery.prepare(collisionCommand)) as MutationPreparation.ActionRequired
+        assertEquals(MutationPreparationActionRequiredReason.RECONCILIATION_REMOTE_IDENTITY_MISSING, duplicate.reason)
+        assertTrue(intent(collision.id).requiresReconciliation)
+
+        val valid = command(unchanged.id)
+        val unclaimed = success(recovery.prepare(valid)) as MutationPreparation.ActionRequired
+        assertEquals(MutationPreparationActionRequiredReason.REVISION_MISMATCH, unclaimed.reason)
+        val foreign = DurableMutationCommand("another-account", "CONTACT", unchanged.id, valid.revision, valid.operation,
+            valid.attemptCount, valid.nextEligibleEpochMillis, requiresReconciliation = true)
+        assertEquals(GatewayFailureCategory.AUTHENTICATION_REQUIRED, (recovery.prepare(foreign) as GatewayOutcome.Failure).category)
+        assertTrue(intent(unchanged.id).requiresReconciliation)
+        assertTrue(store.claim(valid, 11_000))
+        val claimed = intent(unchanged.id)
+        assertSame(MutationPreparation.UploadAllowed, success(recovery.prepare(valid)))
+        assertEquals(claimed.copy(requiresReconciliation = false), intent(unchanged.id))
+        assertEquals(2, inventoryReads)
     }
 
-    private fun helper(permit: () -> Boolean = { true }) = RoomAmbiguousContactCreateRecovery(ACCOUNT, database,
+    @Test fun anotherPassOnTheSameRuntimeRechecksTheUidBeforeAuthorizingASibling() = runBlocking {
+        val first = seed("first", inFlight = true)
+        val second = seed("second")
+        val recovery = helper()
+        recovery.beginPass()
+        assertSame(MutationPreparation.UploadAllowed, success(recovery.prepare(command(first.id))))
+        assertTrue(intent(second.id).requiresReconciliation)
+        remote += delivered(second, "arrived-between-passes")
+        recovery.finishPass()
+
+        recovery.beginPass()
+        val command = command(second.id)
+        assertTrue(RoomMutationExecutionStore(database).claim(command, 11_000))
+        assertSame(MutationPreparation.ResolvedWithoutUpload, success(recovery.prepare(command)))
+        assertEquals("arrived-between-passes", database.contactDao().getEntity(ACCOUNT.value, second.id)?.remoteContactId)
+        assertNull(database.outboxDao().get(ACCOUNT.value, "CONTACT", second.id))
+        assertEquals(4, inventoryReads)
+        assertEquals(1, cardReads)
+    }
+
+    @Test fun oneScanPerPassResolvesTwentyFiveThenTheLastDueCreateWithoutSpendingItsRetryBudget() = runBlocking {
+        val due = 10_000L
+        val expected = (1..26).map { seed("pending-$it", due = due) }.associateBy { it.id }
+        val before = database.outboxDao().getAll(ACCOUNT.value).associateBy { it.aggregateId }
+        val recovery = helper()
+        val uploaded = mutableListOf<String>()
+        val runner = runner(recovery) { request ->
+            val local = database.contactDao().get(ACCOUNT.value, request.aggregateId)!!.toDomain()
+            assertEquals(expected.getValue(local.id).values, local.values)
+            assertEquals(expected.getValue(local.id).displayName, local.displayName)
+            val card = delivered(local, "created-${local.id}")
+            remote += card
+            uploaded += local.id
+            GatewayOutcome.Success(RemoteMutationAcknowledgement(card.id.value, card.version!!.value))
+        }
+        recovery.beginPass()
+        assertEquals(0, runner.drain(ACCOUNT.value, due - 1).examined)
+        assertEquals(0, inventoryReads)
+        val firstPass = runner.drain(ACCOUNT.value, due)
+        assertEquals(25, firstPass.uploaded)
+        assertEquals(0, firstPass.actionRequired)
+        val remaining = database.outboxDao().getAll(ACCOUNT.value).single()
+        assertEquals(before.getValue(remaining.aggregateId).copy(lastAttemptAtEpochMillis = due), remaining)
+        assertEquals(0, runner.drain(ACCOUNT.value, due).uploaded)
+        assertEquals(2, inventoryReads)
+        assertEquals(0, cardReads)
+        recovery.finishPass()
+
+        recovery.beginPass()
+        val secondPass = runner.drain(ACCOUNT.value, due + 1)
+        assertEquals(1, secondPass.uploaded)
+        assertEquals(0, secondPass.actionRequired)
+        assertEquals(4, inventoryReads)
+        assertEquals(25, cardReads)
+        assertEquals(26, uploaded.size)
+        assertEquals(expected.keys, uploaded.toSet())
+        assertTrue(database.outboxDao().getAll(ACCOUNT.value).isEmpty())
+        recovery.finishPass()
+    }
+
+    private fun runner(recovery: RoomAmbiguousContactCreateRecovery, upload: MutationUploadGateway) =
+        DurableMutationOrchestrator(RoomMutationExecutionStore(database),
+            RoomBackedMutationPreparationGateway(ACCOUNT, database,
+                ProtonEmailGroupMembershipReader { _, _ -> error("No group request belongs to this fixture") },
+                createRecovery = recovery), upload)
+
+    private fun helper() = RoomAmbiguousContactCreateRecovery(ACCOUNT, database,
         ProtonContactInventoryGateway { _, cursor ->
             assertNull(cursor)
             inventoryReads++
@@ -106,17 +193,16 @@ class RoomSubmissionRoundTripRecoveryDeviceTest {
                 emptyList(), emptyList(), ContactInventoryVersionProvenance.LOCAL_INDEX_FINGERPRINT,
                 ContactInventoryCoverage.PUBLIC_DIRECTORY_FIELDS_ONLY,
             ) }, null, null, remote.size, ContactInventorySnapshotAuthority.COMPLETE_PUBLIC_DIRECTORY))
-        }, ProtonVerifiedContactCardGateway { _, id -> cardReads++; GatewayOutcome.Success(remote.single { it.id == id }) },
-        scanPermit = permit)
+        }, ProtonVerifiedContactCardGateway { _, id -> cardReads++; GatewayOutcome.Success(remote.single { it.id == id }) })
 
-    private suspend fun seed(id: String, inFlight: Boolean = false): CanonicalContact {
+    private suspend fun seed(id: String, inFlight: Boolean = false, due: Long = 0): CanonicalContact {
         val contact = CanonicalContact(ACCOUNT.value, id, displayName = "Synthetic $id", revision = 1,
             pendingMutationRevision = 1, remoteVCardUid = "uid-$id", values = listOf(
                 ContactValue("note-$id", ContactValueKind.NOTE, "Private note ë ß 東京", order = 0)))
         database.contactDao().upsert(contact.toEntity())
         database.contactDao().upsertValues(contact.values.map { it.toEntity(contact) })
         database.outboxDao().upsert(OutboxMutationEntity(ACCOUNT.value, "CONTACT", id, "UPSERT", 1, 0, 0,
-            attemptCount = 2, idempotencyKey = "synthetic-create-$id", requiresReconciliation = true,
+            attemptCount = 2, nextAttemptAtEpochMillis = due, idempotencyKey = "synthetic-create-$id", requiresReconciliation = true,
             state = if (inFlight) "IN_FLIGHT" else "PENDING"))
         return contact
     }

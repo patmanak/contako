@@ -32,6 +32,19 @@ internal class RoomAmbiguousContactCreateRecovery(
     private val retryPolicy: MutationRetryPolicy = MutationRetryPolicy(),
 ) {
     private val inventoryReader = BoundedContactInventoryReader(inventory)
+    // The serialized account runner owns these proofs for exactly one pass.
+    private val pendingAbsences = mutableMapOf<String, Snapshot>()
+    private var scanAvailable = true
+
+    fun beginPass() {
+        pendingAbsences.clear()
+        scanAvailable = true
+    }
+
+    fun finishPass() {
+        pendingAbsences.clear()
+        scanAvailable = false
+    }
 
     suspend fun prepare(command: DurableMutationCommand): GatewayOutcome<MutationPreparation> {
         if (command.accountId != account.value) return GatewayOutcome.Failure(GatewayFailureCategory.AUTHENTICATION_REQUIRED)
@@ -39,12 +52,27 @@ internal class RoomAmbiguousContactCreateRecovery(
             command.operation !in setOf(RemoteMutationOperation.CREATE, RemoteMutationOperation.UPDATE,
                 RemoteMutationOperation.DELETE)) return stale()
         var scanTime = clock()
-        val targets = database.withTransaction {
-            val current = snapshot(command) ?: return@withTransaction emptyList<Pair<DurableMutationCommand, Snapshot>>()
+        val targets = mutableListOf<Pair<DurableMutationCommand, Snapshot>>()
+        val decision = database.withTransaction {
+            val current = snapshot(command) ?: return@withTransaction stale()
+            val captured = pendingAbsences.remove(command.aggregateId)
+            if (current.intent.errorCategory == RoomAmbiguousContactCreateChoiceStore.CONFIRMED) {
+                if (!RoomAmbiguousContactCreateChoiceStore(database)
+                        .confirmedStillCurrent(account, command.aggregateId, command.revision)) return@withTransaction stale()
+                database.outboxDao().upsert(current.intent.copy(requiresReconciliation = false, errorCategory = null))
+                return@withTransaction GatewayOutcome.Success(MutationPreparation.UploadAllowed)
+            }
+            if (captured != null && captured.matchesClaim(command, current)) {
+                if (!hasSingleLocalOwner(current.uid, command.aggregateId)) return@withTransaction unidentified()
+                return@withTransaction acceptClaimedAbsence(command, current)
+            }
+            if (!scanAvailable || !scanPermit()) return@withTransaction GatewayOutcome.Success(MutationPreparation.WaitingForDependencies)
+            scanAvailable = false
             scanTime = current.intent.lastAttemptAtEpochMillis ?: scanTime
+            targets += command to current
             // Another intent's scan cannot consume or reclassify the user's revision-bound
             // duplicate-risk choice; only that intent's own claimed preparation may do so.
-            val others = database.outboxDao().getAll(account.value).asSequence()
+            targets += database.outboxDao().getAll(account.value).asSequence()
                 .filter { it.aggregateType == AggregateType.CONTACT.name && it.aggregateId != command.aggregateId &&
                     it.state == DurableMutationState.PENDING.name && it.blockedReason == null &&
                     it.errorCategory != RoomAmbiguousContactCreateChoiceStore.CONFIRMED &&
@@ -55,22 +83,10 @@ internal class RoomAmbiguousContactCreateRecovery(
                         requiresReconciliation = true, expectedRemoteIdentity = intent.remoteIdentity)
                     other to snapshot(other, allowPending = true)
                 }.mapNotNull { (other, value) -> value?.let { other to it } }.toList()
-            listOf(command to current) + others
+            null
         }
-        if (targets.isEmpty()) return stale()
-        // An explicit, revision-bound risk acknowledgement is not an absence proof.
-        // A local edit replaces the intent and drops this marker while retaining ambiguity.
-        if (targets.first().second.intent.errorCategory == RoomAmbiguousContactCreateChoiceStore.CONFIRMED) {
-            return database.withTransaction {
-                val before = targets.first().second
-                if (snapshot(command) != before || !RoomAmbiguousContactCreateChoiceStore(database)
-                        .confirmedStillCurrent(account, command.aggregateId, command.revision)) return@withTransaction stale()
-                database.outboxDao().upsert(before.intent.copy(requiresReconciliation = false, errorCategory = null))
-                GatewayOutcome.Success(MutationPreparation.UploadAllowed)
-            }
-        }
-        if (!scanPermit()) return GatewayOutcome.Success(MutationPreparation.WaitingForDependencies)
-        val uids = targets.map { (_, target) -> target.contact.contact.remoteVCardUid ?: target.contact.contact.id }.toSet()
+        if (decision != null) return decision
+        val uids = targets.map { (_, target) -> target.uid }.toSet()
         val context = currentCoroutineContext()
         val first = when (val read = inventoryReader.read(account) { context.ensureActive(); false }) {
             is GatewayOutcome.Failure -> return read
@@ -116,22 +132,20 @@ internal class RoomAmbiguousContactCreateRecovery(
         }
         if (!second.hasCompleteAuthority() || first.snapshotAuthority != second.snapshotAuthority ||
             first.identityVersions() != second.identityVersions()) return unstable()
-        return database.withTransaction {
+        val absentSiblings = mutableMapOf<String, Snapshot>()
+        val prepared = database.withTransaction {
             context.ensureActive()
             var result: GatewayOutcome<MutationPreparation> = stale()
             // Both kinds of proof are tied to a captured intent, canonical fields and payload.
-            // Apply them atomically after revalidation, never as a reusable absence cache for
-            // another revision/intent. Shared failures use the ordinary retry lifecycle;
-            // identity proofs do not reset retained deadlines or retry history.
+            // A verified identity or failure can be recorded now. For an absent sibling,
+            // retain its PENDING row unchanged until its own claim consumes the proof.
             for ((targetCommand, before) in targets) {
                 val isCurrent = targetCommand.aggregateId == command.aggregateId
                 val current = snapshot(targetCommand, allowPending = !isCurrent)
                 if (current != before) continue
-                val uid = before.contact.contact.remoteVCardUid ?: before.contact.contact.id
-                val owners = database.contactDao().getEntitiesByStableCreateUid(account.value, uid)
+                val uid = before.uid
                 val knownIdentity = before.intent.remoteIdentity
-                val safe = (knownIdentity != null || uid !in duplicates) &&
-                    owners.size == 1 && owners.single().id == targetCommand.aggregateId
+                val safe = (knownIdentity != null || uid !in duplicates) && hasSingleLocalOwner(uid, targetCommand.aggregateId)
                 val matched = if (knownIdentity != null) boundMatches[knownIdentity] else matches[uid]
                 val outcome = if (!safe) unidentified()
                 else if (matched == null) {
@@ -141,11 +155,10 @@ internal class RoomAmbiguousContactCreateRecovery(
                         continue
                     }
                     if (knownIdentity != null) unidentified()
+                    else if (isCurrent) acceptClaimedAbsence(command, before)
                     else {
-                        database.outboxDao().upsert(before.intent.copy(requiresReconciliation = false))
-                        GatewayOutcome.Success(if (targetCommand.operation == RemoteMutationOperation.DELETE)
-                            MutationPreparation.AlreadyApplied(RemoteMutationAcknowledgement(null, null))
-                        else MutationPreparation.UploadAllowed)
+                        absentSiblings[targetCommand.aggregateId] = before
+                        continue
                     }
                 } else if (incomplete != null && knownIdentity == null) {
                     // An unreadable card could hide a duplicate UID. A visible candidate
@@ -167,6 +180,18 @@ internal class RoomAmbiguousContactCreateRecovery(
             }
             result
         }
+        pendingAbsences.putAll(absentSiblings)
+        return prepared
+    }
+
+    private suspend fun hasSingleLocalOwner(uid: String, contactId: String): Boolean =
+        database.contactDao().getEntitiesByStableCreateUid(account.value, uid).singleOrNull()?.id == contactId
+
+    private suspend fun acceptClaimedAbsence(command: DurableMutationCommand, claimed: Snapshot): GatewayOutcome<MutationPreparation> {
+        database.outboxDao().upsert(claimed.intent.copy(requiresReconciliation = false))
+        return GatewayOutcome.Success(if (command.operation == RemoteMutationOperation.DELETE)
+            MutationPreparation.AlreadyApplied(RemoteMutationAcknowledgement(null, null))
+        else MutationPreparation.UploadAllowed)
     }
 
     /** One shared scan verifies each captured intent, without charging the claimed one twice. */
@@ -199,6 +224,18 @@ internal class RoomAmbiguousContactCreateRecovery(
 
     private data class Snapshot(val contact: ContactWithValues, val intent: OutboxMutationEntity,
         val payload: ContactPayloadEntity?) {
+        val uid: String get() = contact.contact.remoteVCardUid ?: contact.contact.id
+
+        fun matchesClaim(command: DurableMutationCommand, claimed: Snapshot): Boolean {
+            val claimedAt = claimed.intent.lastAttemptAtEpochMillis ?: return false
+            // A Room claim changes exactly these two columns. Everything else, including
+            // the idempotency key, deadline, individual values and envelope, must still match.
+            return claimedAt >= intent.nextAttemptAtEpochMillis && command.attemptCount == intent.attemptCount &&
+                command.nextEligibleEpochMillis == intent.nextAttemptAtEpochMillis &&
+                command.expectedRemoteIdentity == intent.remoteIdentity && command.expectedRemoteVersion == intent.remoteVersion &&
+                claimed == copy(intent = intent.copy(state = DurableMutationState.IN_FLIGHT.name, lastAttemptAtEpochMillis = claimedAt))
+        }
+
         override fun toString() = "AmbiguousCreateSnapshot(REDACTED)"
     }
 
