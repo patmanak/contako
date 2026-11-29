@@ -302,6 +302,7 @@ internal class RoomRemoteCanonicalReconciliationStore(
             )
         replaceContact(adopted)
         overlays.advanceRevision(adopted.accountId, adopted.id, adopted.revision, adopted)
+        advanceDuplicateSourceAfterRead(database, local, adopted, verified)
         // An acknowledged full-card fingerprint already proves an unchanged readback, even
         // when the codec materializes generated N/ORG/date forms absent from the local editor.
         // Unknown legacy baselines cannot prove a new remote field change; establish the

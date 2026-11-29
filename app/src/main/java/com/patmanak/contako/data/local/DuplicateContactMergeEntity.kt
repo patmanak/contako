@@ -53,6 +53,11 @@ internal interface DuplicateContactMergeDao {
     suspend fun edges(account: String, ids: List<String>): List<DuplicateMergeGroupRow>
     @Query("SELECT * FROM duplicate_contact_merges WHERE account_id=:account AND other_id=:other AND state='RETIRING'")
     suspend fun retiring(account: String, other: String): DuplicateContactMergeEntity?
+    @Query("SELECT * FROM duplicate_contact_merges WHERE account_id=:account AND other_id=:other AND state='VERIFYING' AND other_revision=:revision")
+    suspend fun verifyingSource(account: String, other: String, revision: Long): DuplicateContactMergeEntity?
+    @Query("""UPDATE duplicate_contact_merges SET other_revision=:adopted WHERE account_id=:account
+        AND other_id=:other AND state='VERIFYING' AND other_revision=:previous""")
+    suspend fun advanceVerifiedSourceRevision(account: String, other: String, previous: Long, adopted: Long): Int
     @Query("SELECT * FROM duplicate_contact_merges WHERE account_id=:account AND state='RETIRING'")
     suspend fun awaitingAbsence(account: String): List<DuplicateContactMergeEntity>
     @Query("SELECT * FROM duplicate_contact_merges WHERE account_id=:accountId AND survivor_id=:survivor")

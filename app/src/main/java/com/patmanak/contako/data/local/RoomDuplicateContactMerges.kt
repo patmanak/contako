@@ -123,6 +123,23 @@ internal class RoomDuplicateContactMerges(private val db: ContakoDatabase, priva
     }
 }
 
+/** Inside the remote adoption transaction, carry the preview forward only across this verified read. */
+internal suspend fun advanceDuplicateSourceAfterRead(
+    db: ContakoDatabase, before: CanonicalContact, adopted: CanonicalContact, verified: VerifiedContactCard,
+) {
+    if (before.isDeleted || before.pendingMutationRevision != null || before.conflictState != null ||
+        before.remoteVersion == null || before.remoteVersion != verified.version?.value ||
+        before.remoteContactId != verified.id.value || verified.contact.remoteContactId != verified.id.value ||
+        verified.contact.accountId != before.accountId ||
+        verified.contact.remoteVCardUid != (before.remoteVCardUid ?: before.id)) return
+    val dao = db.duplicateContactMergeDao()
+    val job = dao.verifyingSource(before.accountId, before.id, before.revision) ?: return
+    if (job.otherRemoteId != before.remoteContactId || job.otherRemoteVersion != before.remoteVersion ||
+        mergeCardDigest(before) != job.otherCardDigest || mergeCardDigest(adopted) != job.otherCardDigest ||
+        verifiedMergeGroupDigest(verified.contact) != job.otherGroupsDigest) return
+    check(dao.advanceVerifiedSourceRevision(before.accountId, before.id, before.revision, adopted.revision) == 1)
+}
+
 /** A changed, verified source belongs to its owner. Retain it and let ordinary remote adoption update it. */
 internal suspend fun reopenChangedDuplicateSource(
     db: ContakoDatabase, account: com.patmanak.contako.data.gateway.AccountScope, id: String, verified: VerifiedContactCard,

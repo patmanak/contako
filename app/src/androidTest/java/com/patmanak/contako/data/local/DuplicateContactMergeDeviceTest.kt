@@ -105,6 +105,70 @@ class DuplicateContactMergeDeviceTest {
         assertTrue(repository.observeDuplicateMerges(account.value).first().isEmpty())
     }
 
+    @Test fun sourceReadAfterCreateAcknowledgementCanMaterializeItsUidAndStillMergeAcrossRestart() = runBlocking {
+        val keep = seed("keep", ContactValueKind.NOTE, "one")
+        val source = seed("source", ContactValueKind.PHONE, "12345678").copy(remoteVCardUid = null)
+        database.contactDao().upsert(source.toEntity())
+        remote.seedVerifiedContact(source.copy(remoteVCardUid = source.id))
+        assertTrue(repository.confirmDuplicateMerge(
+            requireNotNull(repository.previewDuplicateMerge(account.value, keep.id, source.id))))
+
+        val store = RoomRemoteCanonicalReconciliationStore(database)
+        val verified = (remote.fetch(account, RemoteContactId(source.remoteContactId!!)) as GatewayOutcome.Success).value
+        store.adoptRemote(source, verified.contact, verified, null)
+        val adopted = requireNotNull(repository.getContact(account.value, source.id))
+        assertEquals(source.id, adopted.remoteVCardUid)
+        assertEquals(source.revision + 1, adopted.revision)
+        database.close()
+        database = ContakoDatabase.create(context, name)
+        assertEquals(adopted.revision, database.duplicateContactMergeDao().get(account.value, keep.id)?.otherRevision)
+
+        stage.advance(runner().drain(account.value, { now })) { false }
+        stage.advance(runner().drain(account.value, { now })) { false }
+        assertTrue(repository.observeDuplicateMerges(account.value).first().isEmpty())
+        assertEquals(1, remote.contactMutations.filterIsInstance<ContactMutation.Delete>().size)
+        val merged = (remote.fetch(account, RemoteContactId(keep.remoteContactId!!)) as GatewayOutcome.Success).value.contact
+        assertEquals("12345678", merged.valuesOf(ContactValueKind.PHONE).single().value)
+    }
+
+    @Test fun aRemoteRereadCannotCoverAnIndependentLocalRevisionOfTheSource() = runBlocking {
+        val keep = seed("keep", ContactValueKind.NOTE, "one")
+        val source = seed("source", ContactValueKind.PHONE, "12345678")
+        assertTrue(repository.confirmDuplicateMerge(
+            requireNotNull(repository.previewDuplicateMerge(account.value, keep.id, source.id))))
+        // Even with identical wire data, the preview did not authorize an intervening local revision.
+        val localEdit = source.copy(revision = source.revision + 1)
+        database.contactDao().upsert(localEdit.toEntity())
+        val verified = (remote.fetch(account, RemoteContactId(source.remoteContactId!!)) as GatewayOutcome.Success).value
+        RoomRemoteCanonicalReconciliationStore(database).adoptRemote(localEdit, verified.contact, verified, null)
+
+        stage.advance(runner().drain(account.value, { now })) { false }
+        val job = requireNotNull(database.duplicateContactMergeDao().get(account.value, keep.id))
+        assertEquals(source.revision, job.otherRevision)
+        assertEquals(DuplicateMergeState.REVIEW_REQUIRED.name, job.state)
+        assertFalse(requireNotNull(repository.getContact(account.value, source.id)).isDeleted)
+        assertTrue(remote.contactMutations.none { it is ContactMutation.Delete })
+    }
+
+    @Test fun aMatchingVersionAloneCannotAuthorizeAChangedSourceAfterHydration() = runBlocking {
+        val keep = seed("keep", ContactValueKind.NOTE, "one")
+        val source = seed("source", ContactValueKind.PHONE, "12345678")
+        assertTrue(repository.confirmDuplicateMerge(
+            requireNotNull(repository.previewDuplicateMerge(account.value, keep.id, source.id))))
+        remote.seedVerifiedContact(source.copy(values = source.values.map { it.copy(value = "87654321") }))
+        val verified = (remote.fetch(account, RemoteContactId(source.remoteContactId!!)) as GatewayOutcome.Success).value
+        RoomRemoteCanonicalReconciliationStore(database).adoptRemote(source, verified.contact, verified, null)
+
+        stage.advance(runner().drain(account.value, { now })) { false }
+        val job = requireNotNull(database.duplicateContactMergeDao().get(account.value, keep.id))
+        assertEquals(source.revision, job.otherRevision)
+        assertEquals(DuplicateMergeState.REVIEW_REQUIRED.name, job.state)
+        val retained = requireNotNull(repository.getContact(account.value, source.id))
+        assertFalse(retained.isDeleted)
+        assertEquals("87654321", retained.valuesOf(ContactValueKind.PHONE).single().value)
+        assertTrue(remote.contactMutations.none { it is ContactMutation.Delete })
+    }
+
     @Test fun remoteEditBetweenVerificationAndTheDeleteReopensTheIntactSource() = runBlocking {
         val keep = seed("keep", ContactValueKind.NOTE, "one")
         val source = seed("source", ContactValueKind.PHONE, "12345678")

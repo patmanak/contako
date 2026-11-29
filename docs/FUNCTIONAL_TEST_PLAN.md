@@ -17,7 +17,11 @@
   email-specific groups before confirming a merge. Change a source after its
   preview, interrupt after the survivor upload, and simulate a lost reply.
   The other card MUST survive until the survivor and its assignments are
-  verified. A conflicting edit MUST preserve both. Reopen Room between steps.
+  verified. Import a phone with an explicit vCard text type, then read back
+  the same number with the default type omitted. The merge MUST complete even
+  when this read materializes the acknowledged card in Room. Change the phone
+  number, label or a preserved extension in a separate run. A conflicting
+  edit MUST preserve both contacts. Reopen Room between steps.
 - From a launcher shortcut open the exact favorite across a cold and warm
   start. Rename, unstar and delete the contact. Switch accounts and tap an old
   pinned shortcut. It MUST NOT expose the old record or a different contact.
