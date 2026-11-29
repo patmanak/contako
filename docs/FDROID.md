@@ -26,7 +26,8 @@ before enabling the recipe. Do not copy the Fastlane
 directory into fdroiddata: its localized text filenames differ and screenshots
 are not accepted there. Update the source revision and published APK together.
 
-The proposed `TetheredNet` label describes the dependency on the Proton service.
+The proposed `NonFreeNet` label describes the dependency on the Proton service,
+whose server software is not free.
 F-Droid maintainers determine the final classification and inclusion outcome.
 See their [inclusion policy](https://f-droid.org/docs/Inclusion_Policy/).
 

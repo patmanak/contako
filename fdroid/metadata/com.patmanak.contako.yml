@@ -1,7 +1,7 @@
 Disabled: Pending F-Droid maintainer review
 AntiFeatures:
-  TetheredNet:
-    en-US: Synchronization requires an account on the Proton service.
+  NonFreeNet:
+    en-US: Synchronization depends on the Proton service, whose server software is not free.
 Categories:
   - Contact
 License: GPL-3.0-or-later
